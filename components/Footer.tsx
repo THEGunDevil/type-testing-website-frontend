@@ -75,7 +75,7 @@ function Footer() {
                       LPunctuation="{"
                       RPunctuation="}"
                     >
-                      <span className="flex md:mx-2 items-center gap-1 whitespace-nowrap">
+                      <span className="flex mx-2 items-center gap-1 whitespace-nowrap">
                         <Icon size={15} aria-hidden="true" />
                         {nav.title}
                       </span>
