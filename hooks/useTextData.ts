@@ -1,67 +1,60 @@
+import { API_URL } from "@/lib/config";
 import { useCallback, useState } from "react";
 
 export const useTextData = () => {
   const [text, setText] = useState<{
     data: string;
+    passageId: string | null;
     loading: boolean;
     error: string | null;
   }>({
     data: "",
+    passageId: null,
     loading: false,
     error: null,
   });
 
-  const fetchTextOnline = async () => {
+
+  const fetchTextOnline = async (ln: string) => {
     setText((prev) => ({
       ...prev,
+      passageId: null,
       loading: true,
       error: null,
     }));
-
+  
     try {
-      const res = await fetch("https://gutendex.com/books?languages=en");
-
-      if (!res.ok) {
-        throw new Error(`HTTP error: ${res.status}`);
-      }
-
+      const res = await fetch(
+        `${API_URL}/passage?language=${encodeURIComponent(ln)}`
+      );
+  
       const data = await res.json();
-
-      const book = data.results[0];
-
-      const textUrl =
-        book.formats["text/plain"] || book.formats["text/plain; charset=utf-8"];
-
-      if (!textUrl) {
-        throw new Error("Plain text format not found");
+  
+      if (!res.ok) {
+        throw new Error(data.error || `HTTP error: ${res.status}`);
       }
-
-      const textRes = await fetch(textUrl);
-
-      if (!textRes.ok) {
-        throw new Error(`Text fetch failed: ${textRes.status}`);
-      }
-
-      const textData = await textRes.text();
-
+  
       setText({
-        data: textData,
+        data: data.passage.content,
+        passageId: data.passage.id,
         loading: false,
         error: null,
       });
-
-      console.log("Book:", book);
-      console.log("Text:", textData);
-    } catch (error) {
+      } catch (error) {
       console.error(error);
-
+  
       setText({
         data: "",
+        passageId: null,
         loading: false,
-        error: error instanceof Error ? error.message : "Something went wrong",
+        error:
+          error instanceof Error
+            ? error.message
+            : "Something went wrong",
       });
     }
   };
+
   const fetchTextOffline = async (type: string) => {
     setText((prev) => ({
       ...prev,
@@ -82,6 +75,7 @@ export const useTextData = () => {
       const text = await res.text();
       setText({
         data: text,
+        passageId:null,
         loading: false,
         error: null,
       });
@@ -90,6 +84,7 @@ export const useTextData = () => {
 
       setText({
         data: "",
+        passageId:null,
         loading: false,
         error: error instanceof Error ? error.message : "Something went wrong",
       });

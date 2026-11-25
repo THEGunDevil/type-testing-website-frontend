@@ -45,7 +45,8 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const setUser = useAuthStore((state) => state.setUser);  const loginMutation = useMutation({
+  const setUser = useAuthStore((state) => state.setUser);
+  const loginMutation = useMutation({
     mutationFn: loginRequest,
     onSuccess: (data) => {
       queryClient.setQueryData(["user"], data.user);

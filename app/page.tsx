@@ -11,21 +11,68 @@ import { ToggleMode, useToggleMode } from "@/hooks/useToggleMode";
 import { loopString, proccessedTextData } from "@/lib/utils";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-type CompletedChunk = {
-  letters: string[];
-  typed: string[];
-};
+/* ---------------- Constants & types ---------------- */
 
 const CHALLENGE_OPTIONS = [30, 60];
 const DEFAULT_TIMER = 30;
 const TOGGLE_MODES = ["Challenge", "Practice"];
 const LANGUAGE_MODES = ["English", "Bangla"];
 
+// One finished (or in-progress) passage: the real letters and what was typed
+type Chunk = {
+  letters: string[];
+  typed: string[];
+};
+
+/* ---------------- Pure helpers (no React) ---------------- */
+
+// A word counts only if it was fully typed AND every letter is right
+function countCorrectWords({ letters, typed }: Chunk): number {
+  let count = 0;
+  let start = 0;
+
+  while (start < letters.length) {
+    // Find where this word ends (next space or end of passage)
+    let end = start;
+    while (end < letters.length && letters[end] !== " ") end++;
+
+    const hasLetters = end > start;
+    const fullyTyped = typed.length >= end;
+    const allCorrect = letters
+      .slice(start, end)
+      .every((letter, i) => typed[start + i] === letter);
+
+    if (hasLetters && fullyTyped && allCorrect) count++;
+
+    start = end + 1; // skip the space
+  }
+
+  return count;
+}
+
+function calculateStats(chunks: Chunk[]) {
+  let correct = 0;
+  let incorrect = 0;
+  let correctWords = 0;
+
+  for (const chunk of chunks) {
+    chunk.typed.forEach((char, i) => {
+      if (char === chunk.letters[i]) correct++;
+      else incorrect++;
+    });
+    correctWords += countCorrectWords(chunk);
+  }
+
+  return { correct, incorrect, correctWords };
+}
+
+/* ---------------- Component ---------------- */
+
 export default function Home() {
-  const { text, fetchTextOffline } = useTextData();
+  /* ---- Mode & language ---- */
 
+  const { text, fetchTextOnline, fetchTextOffline } = useTextData();
   const { handleToggle, activeIndex, modeType } = useToggleMode(TOGGLE_MODES);
-
   const {
     handleToggle: handleLanguageToggle,
     activeIndex: languageIndex,
@@ -33,34 +80,9 @@ export default function Home() {
   } = useToggleMode(LANGUAGE_MODES);
 
   const isChallenge = modeType === "Challenge";
+  const lang: "bn" | "en" = languageMode === "Bangla" ? "bn" : "en";
 
-  useEffect(() => {
-    fetchTextOffline(languageMode === "Bangla" ? "bangla" : "english");
-  }, [languageMode]);
-
-  const processedTexts: string[] = useMemo(
-    () => proccessedTextData(text?.data ?? ""),
-    [text],
-  );
-
-  const [currentTextIndex, setCurrentTextIndex] = useState(0);
-
-  const currentPracticeText: string =
-    processedTexts.length > 0
-      ? processedTexts[currentTextIndex % processedTexts.length]
-      : "";
-
-  const currentPracticeTextLetters = useMemo(
-    () => loopString(currentPracticeText),
-    [currentPracticeText],
-  );
-
-  /* ---------------- Typing state ---------------- */
-
-  const [typedLetterArr, setTypedLetterArr] = useState<string[]>([]);
-  const [history, setHistory] = useState<CompletedChunk[]>([]);
-
-  /* ---------------- Session state ---------------- */
+  /* ---- Session state ---- */
 
   const [timer, setTimer] = useState(DEFAULT_TIMER);
   const [selectedTimer, setSelectedTimer] = useState(DEFAULT_TIMER);
@@ -74,8 +96,76 @@ export default function Home() {
   // Either kind of session is over: lock typing and show the result
   const isFinished = timeUp || endPracticeSession;
 
-  // Remember when typing began (used for Practice mode's elapsed time)
+  /* ---- Typing state ---- */
+
+  const [currentTextIndex, setCurrentTextIndex] = useState(0);
+  const [typedLetterArr, setTypedLetterArr] = useState<string[]>([]);
+  const [history, setHistory] = useState<Chunk[]>([]);
+
+  const processedTexts = useMemo(
+    () => proccessedTextData(text?.data ?? ""),
+    [text],
+  );
+
+  const currentPracticeText =
+    processedTexts.length > 0
+      ? processedTexts[currentTextIndex % processedTexts.length]
+      : "";
+
+  const currentPracticeTextLetters = useMemo(
+    () => loopString(currentPracticeText),
+    [currentPracticeText],
+  );
+
+  /* ---- Refs ---- */
+
+  // When typing began (used for Practice mode's elapsed time)
   const startedAtRef = useRef(0);
+
+  // Lets the online/offline listeners check "is the user mid-typing?"
+  // without going stale (state captured inside an effect would be outdated).
+  const isTypingRef = useRef<boolean>(false);
+  useEffect(() => {
+    isTypingRef.current = isStarted && !isFinished;
+  }, [isStarted, isFinished]);
+  /* ---------------- Effects ---------------- */
+
+  // Load the passage text (online if possible, otherwise offline)
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadText() {
+      if (!navigator.onLine) {
+        if (!cancelled) await fetchTextOffline(lang);
+        return;
+      }
+
+      try {
+        await fetchTextOnline(lang);
+      } catch {
+        if (!cancelled) await fetchTextOffline(lang);
+      }
+    }
+
+    loadText();
+
+    // Reload when the connection changes, but never replace the passage
+    // while the user is in the middle of typing it.
+    const handleConnectionChange = () => {
+      if (!isTypingRef.current) loadText();
+    };
+
+    window.addEventListener("online", handleConnectionChange);
+    window.addEventListener("offline", handleConnectionChange);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("online", handleConnectionChange);
+      window.removeEventListener("offline", handleConnectionChange);
+    };
+  }, [lang]);
+
+  // Remember the moment typing began
   useEffect(() => {
     if (isStarted) startedAtRef.current = Date.now();
   }, [isStarted]);
@@ -103,46 +193,13 @@ export default function Home() {
   /* ---------------- Results ---------------- */
 
   const stats = useMemo(() => {
-    const empty = { correct: 0, incorrect: 0, correctWords: 0 };
-    if (!isFinished) return empty;
+    if (!isFinished) return { correct: 0, incorrect: 0, correctWords: 0 };
 
-    // Finished texts + the text that was still in progress
-    const chunks: CompletedChunk[] = [
+    // Finished passages + the one that was still in progress
+    return calculateStats([
       ...history,
       { letters: currentPracticeTextLetters, typed: typedLetterArr },
-    ];
-
-    let correct = 0;
-    let incorrect = 0;
-    let correctWords = 0;
-
-    for (const { letters, typed } of chunks) {
-      for (let i = 0; i < typed.length; i++) {
-        if (typed[i] === letters[i]) correct++;
-        else incorrect++;
-      }
-
-      let start = 0;
-      while (start < letters.length) {
-        let end = start;
-        while (end < letters.length && letters[end] !== " ") end++;
-
-        if (end > start && typed.length >= end) {
-          let ok = true;
-          for (let i = start; i < end; i++) {
-            if (typed[i] !== letters[i]) {
-              ok = false;
-              break;
-            }
-          }
-          if (ok) correctWords++;
-        }
-
-        start = end + 1;
-      }
-    }
-
-    return { correct, incorrect, correctWords };
+    ]);
   }, [isFinished, history, currentPracticeTextLetters, typedLetterArr]);
 
   const totalTyped = stats.correct + stats.incorrect;
@@ -163,9 +220,6 @@ export default function Home() {
     setHistory([]);
     setCurrentTextIndex(0);
   }, []);
-
-  const handleChangeTimeOnHover = (o: number) => setHoveredTimer(o);
-  const handleChangeTimeOnClick = (o: number) => resetTest(o);
 
   const handleRestart = useCallback(
     () => resetTest(selectedTimer),
@@ -192,6 +246,7 @@ export default function Home() {
     setIsStarted(false);
   };
 
+  // Called when the user finishes typing a whole passage: save it, load the next
   const handleCompleteText = (finalTypedArr: string[]) => {
     setHistory((prev) => [
       ...prev,
@@ -199,6 +254,12 @@ export default function Home() {
     ]);
     setCurrentTextIndex((prev) => prev + 1);
     setTypedLetterArr([]);
+  };
+
+  // Clicking any button (toggles, timer options, End Practice...) must not
+  // pull keyboard focus away from the typing input. The click still fires.
+  const keepTypingFocus = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest("button")) e.preventDefault();
   };
 
   // Ctrl/Cmd + Enter restarts
@@ -216,11 +277,7 @@ export default function Home() {
 
   const displayedTimer = hoveredTimer ?? timer;
 
-  // Clicking any button (toggles, timer options, End Practice...) must not
-  // pull keyboard focus away from the typing input. The click still fires.
-  const keepTypingFocus = (e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).closest("button")) e.preventDefault();
-  };
+  /* ---------------- UI ---------------- */
 
   return (
     <main
@@ -228,36 +285,33 @@ export default function Home() {
       className="min-h-screen w-full bg-gray-800 px-4 sm:px-6 md:px-12 lg:px-24 xl:px-72"
     >
       <section className="flex min-h-screen w-full flex-col items-center justify-center pb-6 pt-16 font-jetbrains sm:pt-14">
-
-
-          {/* Mode and language controls */}
-          <div className="mb-8 flex w-full justify-end sm:mb-10">
-            <div className="flex w-fit max-w-full flex-col gap-1 rounded-md border-2 border-gray-500/30 p-1 sm:p-2">
-              <ToggleMode
-                ToggleModes={TOGGLE_MODES}
-                activeIndex={activeIndex}
-                onToggle={handleModeToggle}
-              />
-          
-              <ToggleMode
-                ToggleModes={LANGUAGE_MODES}
-                activeIndex={languageIndex}
-                onToggle={handleLanguageChange}
-              />
-            </div>
+        {/* Mode and language controls */}
+        <div className="mb-8 flex w-full justify-end sm:mb-10">
+          <div className="flex w-fit max-w-full flex-col gap-1 rounded-md border-2 border-gray-500/30 p-1 sm:p-2">
+            <ToggleMode
+              ToggleModes={TOGGLE_MODES}
+              activeIndex={activeIndex}
+              onToggle={handleModeToggle}
+            />
+            <ToggleMode
+              ToggleModes={LANGUAGE_MODES}
+              activeIndex={languageIndex}
+              onToggle={handleLanguageChange}
+            />
           </div>
-          
-          {/* Heading */}
-          <h1 className="w-full text-center text-2xl leading-tight text-amber-700 sm:text-4xl md:text-5xl">
-            Start Typing!
-          </h1>
+        </div>
+
+        {/* Heading */}
+        <h1 className="w-full text-center text-2xl leading-tight text-amber-700 sm:text-4xl md:text-5xl">
+          Start Typing!
+        </h1>
 
         {isChallenge && (
           <div className="w-full">
             <ChallengeOptions
               challengeOptions={CHALLENGE_OPTIONS}
-              handleChangeTimeOnClick={handleChangeTimeOnClick}
-              handleChangeTimeOnHover={handleChangeTimeOnHover}
+              handleChangeTimeOnClick={resetTest}
+              handleChangeTimeOnHover={setHoveredTimer}
               setHoveredTimer={setHoveredTimer}
               timer={timer}
             />
@@ -287,7 +341,7 @@ export default function Home() {
             onComplete={handleCompleteText}
           />
 
-          {modeType === "Practice" && (
+          {!isChallenge && (
             <button
               onClick={endPracticeSession ? handleRestart : handleEndPractice}
               disabled={!endPracticeSession && !isStarted}
@@ -304,6 +358,7 @@ export default function Home() {
         <div className="mt-8 min-h-72 w-full sm:mt-10 sm:min-h-56">
           {isFinished && (
             <Result
+              passageID={text.passageId}
               title={timeUp ? "Time Up!" : "Practice Complete"}
               countCorrectWords={stats.correctWords}
               accuracy={accuracy}

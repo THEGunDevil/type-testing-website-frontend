@@ -1,8 +1,10 @@
 "use client";
 
-import { ReactNode, useEffect, useState } from "react";
+import { API_URL } from "@/lib/config";
+import { ReactNode, useEffect, useRef, useState } from "react";
 
 type ResultProps = {
+  passageID:string | null;
   title: string; // "Time Up!" or "Practice Complete"
   countCorrectWords: number;
   accuracy: number;
@@ -49,34 +51,84 @@ function Stat({ label, value, big = false }: StatProps) {
   );
 }
 
-function Result({
-  title,
-  countCorrectWords,
-  accuracy,
-  practiceTextLettersLength,
-  durationSeconds,
-  incorrectCharacterCount,
-  correctCharacterCount,
-}: ResultProps) {
+async function statsRequest(payload: StatsPayload): Promise<StatsResponse> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/stats`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new Error(
+      "Can't reach the server. Check your connection and try again.",
+    );
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      response.status >= 500
+        ? "Something went wrong on our side. Please try again."
+        : response.statusText,
+    );
+  }
+
+  return response.json();
+}
+function Result(props: ResultProps) {
   const [isActive, setIsActive] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const hasSubmitted = useRef<boolean>(false);
 
-  useEffect(() => {
-    // Wait one frame so the initial styles are painted first.
-    const frame = requestAnimationFrame(() => setIsActive(true));
-    return () => cancelAnimationFrame(frame);
-  }, []);
-
-  const minutes = durationSeconds > 0 ? durationSeconds / 60 : 0;
+  const minutes = props.durationSeconds > 0 ? props.durationSeconds / 60 : 0;
 
   const wpm =
     minutes > 0
-      ? Math.round(correctCharacterCount / CHARS_PER_WORD / minutes)
+      ? Math.round(props.correctCharacterCount / CHARS_PER_WORD / minutes)
       : 0;
 
   const rawWpm =
     minutes > 0
-      ? Math.round(practiceTextLettersLength / CHARS_PER_WORD / minutes)
+      ? Math.round(props.practiceTextLettersLength / CHARS_PER_WORD / minutes)
       : 0;
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setIsActive(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
+    if (hasSubmitted.current) return;
+    hasSubmitted.current = true;
+
+    statsRequest({
+      passage_id: props.passageID,
+      title: props.title,
+      wpm,
+      raw_wpm: rawWpm,
+      correct_words: props.countCorrectWords,
+      accuracy: props.accuracy,
+      duration_s: props.durationSeconds,
+      incorrect_characters: props.incorrectCharacterCount,
+      correct_characters: props.correctCharacterCount,
+    }).catch((error: unknown) => {
+      console.error("Failed to save stats:", error);
+      setSaveError(
+        error instanceof Error ? error.message : "Failed to save stats",
+      );
+    });
+  }, [
+    props.passageID,
+    props.title,
+    wpm,
+    rawWpm,
+    props.countCorrectWords,
+    props.accuracy,
+    props.durationSeconds,
+    props.incorrectCharacterCount,
+    props.correctCharacterCount,
+  ]);
 
   return (
     <div
@@ -93,29 +145,31 @@ function Result({
         }
       `}
     >
-      <h2 className="text-2xl sm:text-3xl md:text-4xl">{title}</h2>
+      <h2 className="text-2xl sm:text-3xl md:text-4xl">{props.title}</h2>
 
       {/* Headline numbers */}
       <dl className="mt-5 flex items-end justify-center gap-10 sm:gap-16">
         <Stat big label="WPM" value={wpm} />
-        <Stat big label="Accuracy" value={`${accuracy}%`} />
+        <Stat big label="Accuracy" value={`${props.accuracy}%`} />
       </dl>
 
       {/* Details: 2 columns on phones, 4 from sm up */}
       <dl className="mt-6 grid w-full grid-cols-2 gap-x-4 gap-y-5 border-t border-gray-700 pt-5 sm:grid-cols-4">
         <Stat label="Raw WPM" value={rawWpm} />
-        <Stat label="Words" value={countCorrectWords} />
+        <Stat label="Words" value={props.countCorrectWords} />
         <Stat
           label="Correct / Incorrect"
           value={
             <>
-              {correctCharacterCount}
+              {props.correctCharacterCount}
               <span className="text-amber-700/50"> / </span>
-              <span className="text-red-500">{incorrectCharacterCount}</span>
+              <span className="text-red-500">
+                {props.incorrectCharacterCount}
+              </span>
             </>
           }
         />
-        <Stat label="Time" value={formatDuration(durationSeconds)} />
+        <Stat label="Time" value={formatDuration(props.durationSeconds)} />
       </dl>
     </div>
   );
