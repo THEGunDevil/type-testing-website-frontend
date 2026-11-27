@@ -10,6 +10,7 @@ import {
   UserRound,
   LogOut,
   CircleUser,
+  FileSpreadsheet,
 } from "lucide-react";
 import Logo from "./Logo";
 import AnimatedBtn from "./ButtonStyleAnimation";
@@ -22,6 +23,7 @@ type User = LogInResponse["user"];
 
 const navigations = [
   { title: "Profile", url: "/profile", icon: CircleUser, external: false },
+  { title: "Stats", url: "/stats", icon: FileSpreadsheet, external: false },
   { title: "About", url: "/about", icon: InfoIcon, external: false },
 ];
 

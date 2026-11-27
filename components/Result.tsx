@@ -1,6 +1,7 @@
 "use client";
 
 import { API_URL } from "@/lib/config";
+import { StatsPayload, StatsResponse } from "@/models/result";
 import { ReactNode, useEffect, useRef, useState } from "react";
 
 type ResultProps = {

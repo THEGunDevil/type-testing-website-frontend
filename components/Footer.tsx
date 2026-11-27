@@ -1,6 +1,6 @@
 "use client";
 
-import { BriefcaseBusiness, InfoIcon } from "lucide-react";
+import { BriefcaseBusiness, FileSpreadsheet, InfoIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import AnimatedBtn from "./ButtonStyleAnimation";
@@ -11,17 +11,18 @@ function Footer() {
 
   const navigations = [
     {
-      title: "About",
-      url: "/about",
-      icon: InfoIcon,
-      external: false,
-    },
-    {
       title: "Portfolio",
       url: "https://himel-codes-95.vercel.app/",
       icon: BriefcaseBusiness,
       external: true,
     },
+    {
+      title: "About",
+      url: "/about",
+      icon: InfoIcon,
+      external: false,
+    },
+    { title: "Stats", url: "/stats", icon: FileSpreadsheet, external: false },
   ];
 
   return (
@@ -47,7 +48,9 @@ function Footer() {
 
         {/* Navigation */}
         <nav aria-label="Footer navigation" className="ml-auto shrink-0">
-          <ul className="flex flex-col items-center min-[19rem]:flex-row sm:gap-4">            {navigations.map((nav) => {
+          <ul className="flex flex-col items-center min-[19rem]:flex-row sm:gap-4">
+            {" "}
+            {navigations.map((nav) => {
               const isActive = !nav.external && pathname === nav.url;
               const Icon = nav.icon;
 
@@ -98,6 +101,7 @@ function Footer() {
         </p>
       </div>
     </footer>
-  )}
+  );
+}
 
 export default Footer;

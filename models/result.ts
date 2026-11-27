@@ -13,7 +13,7 @@
 //     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 // );
 
-type StatsPayload = {
+export type StatsPayload = {
   passage_id: string | null;
   title: string;
   wpm: number;
@@ -24,7 +24,7 @@ type StatsPayload = {
   correct_characters: number;
   incorrect_characters: number;
 };
-type StatsResponse = {
+export type StatsResponse = {
   message: string;
   stats: StatsPayload;
 };
