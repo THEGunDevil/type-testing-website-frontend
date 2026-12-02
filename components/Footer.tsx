@@ -40,7 +40,7 @@ function Footer() {
         {/* Brand */}
         <Link
           href="/"
-          aria-label="TypeType home"
+          aria-label="TypeRush home"
           className="shrink-0 text-amber-700 transition-opacity hover:opacity-80"
         >
           <Logo />
@@ -97,7 +97,7 @@ function Footer() {
 
         {/* Copyright: second row on phones */}
         <p className="w-full border-t border-gray-800 pt-3 text-center text-[10px] text-gray-500 md:order-3 md:w-auto md:border-0 md:pt-0">
-          © {new Date().getFullYear()} TypeType. All rights reserved.
+          © {new Date().getFullYear()} TypeRush. All rights reserved.
         </p>
       </div>
     </footer>

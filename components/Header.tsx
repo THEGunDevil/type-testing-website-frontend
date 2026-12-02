@@ -8,16 +8,17 @@ import {
   InfoIcon,
   LogIn,
   UserRound,
-  LogOut,
   CircleUser,
   FileSpreadsheet,
+  LogOut,
 } from "lucide-react";
 import Logo from "./Logo";
 import AnimatedBtn from "./ButtonStyleAnimation";
 import { API_URL } from "@/lib/config";
 import type { LogInResponse } from "@/models/user";
 import { useAuthStore } from "@/store/authStore";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import ConfirmDialog from "./ConfirmDialog";
 
 type User = LogInResponse["user"];
 
@@ -26,10 +27,6 @@ const navigations = [
   { title: "Stats", url: "/stats", icon: FileSpreadsheet, external: false },
   { title: "About", url: "/about", icon: InfoIcon, external: false },
 ];
-
-// Phones: icon-only buttons with a 40px touch target.
-// sm and up: labels appear and padding returns to normal.
-// `hideOnMobile` hides links that duplicate the avatar link on phones.
 const linkClass = (active: boolean, hideOnMobile = false) => `
   group ${hideOnMobile ? "hidden sm:flex" : "flex"} items-center justify-center
   min-h-10 min-w-10 sm:min-h-0 sm:min-w-0
@@ -65,8 +62,14 @@ function Header() {
   const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
-
-  const { data: user, isPending, isError } = useQuery({
+  // 2. Add state inside Header(), next to the other hooks
+  const [showLogoutDialog, setShowLogoutDialog] = useState<boolean>(false);
+  const [isLoggingOut, setIsLoggingOut] = useState<boolean>(false);
+  const {
+    data: user,
+    isPending,
+    isError,
+  } = useQuery({
     queryKey: ["user"],
     queryFn: fetchUser,
     staleTime: 5 * 60 * 1000,
@@ -81,18 +84,40 @@ function Header() {
   }, [user, isPending, isError, setUser]);
 
   const handleLogout = async () => {
+    setIsLoggingOut(true);
     try {
-      await fetch(`${API_URL}/auth/logout`, {
+      let res = await fetch(`${API_URL}/auth/logout`, {
         method: "POST",
         credentials: "include",
       });
+
+      if (res.status === 401) {
+        const refresh = await fetch(`${API_URL}/auth/refresh`, {
+          method: "POST",
+          credentials: "include",
+        });
+
+        if (refresh.ok) {
+          res = await fetch(`${API_URL}/auth/logout`, {
+            method: "POST",
+            credentials: "include",
+          });
+        }
+      }
+
+      if (!res.ok) {
+        console.error("Logout API failed:", res.status, await res.text());
+      }
     } catch (err) {
-      console.error("Logout failed", err);
+      console.error("Logout failed:", err);
     } finally {
-      // Clear user data from React Query cache immediately
+      useAuthStore.getState().setUser(null);
       queryClient.setQueryData(["user"], null);
-      queryClient.removeQueries({ queryKey: ["user"] });
-      router.push("/");
+
+      setIsLoggingOut(false);
+      setShowLogoutDialog(false);
+
+      router.replace("/");
       router.refresh();
     }
   };
@@ -107,7 +132,7 @@ function Header() {
         font-jetbrains font-bold text-gray-800
       "
     >
-      <Link href="/" aria-label="TypeType home" className="shrink-0">
+      <Link href="/" aria-label="TypeRush home" className="shrink-0">
         <Logo />
       </Link>
 
@@ -186,7 +211,7 @@ function Header() {
             </Link>
 
             <button
-              onClick={handleLogout}
+              onClick={() => setShowLogoutDialog(true)}
               aria-label="Log out"
               title="Log out"
               className={`${linkClass(false)} cursor-pointer`}
@@ -228,6 +253,16 @@ function Header() {
           </>
         )}
       </div>
+      <ConfirmDialog
+        open={showLogoutDialog}
+        title="Log out?"
+        message="Are you sure you want to log out?"
+        confirmLabel="Log Out"
+        loadingLabel="Logging out..."
+        isLoading={isLoggingOut}
+        onConfirm={handleLogout}
+        onCancel={() => setShowLogoutDialog(false)}
+      />
     </header>
   );
 }

@@ -42,7 +42,7 @@ export default function About() {
           </div>
 
           <p className="text-sm font-bold uppercase tracking-[0.25em] text-amber-700">
-            About TypeType
+            About TypeRush
           </p>
 
           <h1 className="mt-4 text-4xl font-bold text-gray-200 md:text-6xl">
@@ -50,7 +50,7 @@ export default function About() {
           </h1>
 
           <p className="mx-auto mt-6 max-w-2xl text-base leading-7 text-gray-400 md:text-lg">
-            TypeType is a simple typing practice website built to help you
+            TypeRush is a simple typing practice website built to help you
             improve your typing speed and accuracy through focused practice
             and timed challenges.
           </p>
@@ -76,12 +76,12 @@ export default function About() {
           </div>
         </div>
 
-        {/* What is TypeType */}
+        {/* What is TypeRush */}
         <section className="mt-24 w-full">
           <div className="grid gap-12 md:grid-cols-2 md:items-center">
             <div>
               <p className="text-sm font-bold uppercase tracking-widest text-amber-700">
-                Why TypeType?
+                Why TypeRush?
               </p>
 
               <h2 className="mt-3 text-3xl font-bold text-gray-200">
@@ -90,13 +90,13 @@ export default function About() {
 
               <p className="mt-5 leading-7 text-gray-400">
                 Typing faster is useful, but speed alone is not enough.
-                TypeType focuses on the balance between speed and accuracy so
+                TypeRush focuses on the balance between speed and accuracy so
                 you can gradually become a more confident typist.
               </p>
 
               <p className="mt-4 leading-7 text-gray-400">
                 The interface is intentionally simple. Instead of filling the
-                screen with unnecessary elements, TypeType keeps the attention
+                screen with unnecessary elements, TypeRush keeps the attention
                 on the text, the keyboard, and your performance.
               </p>
             </div>
@@ -183,7 +183,7 @@ export default function About() {
             </h2>
 
             <p className="mt-5 leading-7 text-gray-400">
-              TypeType calculates your typing performance using several
+              TypeRush calculates your typing performance using several
               measurements. WPM represents your net typing speed, while raw
               speed shows the total typing speed before accuracy is taken into
               account. Accuracy shows how consistently you type correctly.

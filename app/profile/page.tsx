@@ -109,7 +109,7 @@ export default function ProfilePage() {
       <Notice
         icon={UserRound}
         title="You are not logged in"
-        text="Log in to view your TypeType profile."
+        text="Log in to view your TypeRush profile."
       >
         <Link href="/auth/login" className={primaryBtn}>
           Log In
