@@ -241,7 +241,8 @@ export default function Home() {
     if (!isStarted || endPracticeSession) return;
 
     const elapsed = (Date.now() - startedAtRef.current) / 1000;
-    setPracticeSeconds(Math.max(elapsed, 1)); // avoid dividing by ~0
+    setPracticeSeconds(Math.max(Math.round(elapsed), 1));
+
     setEndPracticeSession(true);
     setIsStarted(false);
   };
@@ -359,7 +360,7 @@ export default function Home() {
           {isFinished && (
             <Result
               passageID={text.passageId}
-              title={timeUp ? "Time Up!" : "Practice Complete"}
+              title={timeUp ? "Challenge" : "Practice"}
               countCorrectWords={stats.correctWords}
               accuracy={accuracy}
               practiceTextLettersLength={totalTyped}

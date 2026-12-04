@@ -68,11 +68,15 @@ async function statsRequest(payload: StatsPayload): Promise<StatsResponse> {
   }
 
   if (!response.ok) {
-    throw new Error(
-      response.status >= 500
-        ? "Something went wrong on our side. Please try again."
-        : response.statusText,
-    );
+    const errorBody = await response.text();
+  
+    console.error("Stats API Error:", {
+      status: response.status,
+      body: errorBody,
+      payload,
+    });
+  
+    throw new Error(errorBody || response.statusText);
   }
 
   return response.json();
