@@ -8,7 +8,7 @@ import TextField from "@/components/TextField";
 import Timer from "@/components/Timer";
 import { useTextData } from "@/hooks/useTextData";
 import { ToggleMode, useToggleMode } from "@/hooks/useToggleMode";
-import { loopString, proccessedTextData } from "@/lib/utils";
+import { calculateStats, Chunk, contentSize, loopString, proccessedTextData } from "@/lib/utils";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 /* ---------------- Constants & types ---------------- */
@@ -17,56 +17,6 @@ const CHALLENGE_OPTIONS = [30, 60];
 const DEFAULT_TIMER = 30;
 const TOGGLE_MODES = ["Challenge", "Practice"];
 const LANGUAGE_MODES = ["English", "Bangla"];
-
-// One finished (or in-progress) passage: the real letters and what was typed
-type Chunk = {
-  letters: string[];
-  typed: string[];
-};
-
-/* ---------------- Pure helpers (no React) ---------------- */
-
-// A word counts only if it was fully typed AND every letter is right
-function countCorrectWords({ letters, typed }: Chunk): number {
-  let count = 0;
-  let start = 0;
-
-  while (start < letters.length) {
-    // Find where this word ends (next space or end of passage)
-    let end = start;
-    while (end < letters.length && letters[end] !== " ") end++;
-
-    const hasLetters = end > start;
-    const fullyTyped = typed.length >= end;
-    const allCorrect = letters
-      .slice(start, end)
-      .every((letter, i) => typed[start + i] === letter);
-
-    if (hasLetters && fullyTyped && allCorrect) count++;
-
-    start = end + 1; // skip the space
-  }
-
-  return count;
-}
-
-function calculateStats(chunks: Chunk[]) {
-  let correct = 0;
-  let incorrect = 0;
-  let correctWords = 0;
-
-  for (const chunk of chunks) {
-    chunk.typed.forEach((char, i) => {
-      if (char === chunk.letters[i]) correct++;
-      else incorrect++;
-    });
-    correctWords += countCorrectWords(chunk);
-  }
-
-  return { correct, incorrect, correctWords };
-}
-
-/* ---------------- Component ---------------- */
 
 export default function Home() {
   /* ---- Mode & language ---- */
@@ -277,7 +227,7 @@ export default function Home() {
   }, [handleRestart]);
 
   const displayedTimer = hoveredTimer ?? timer;
-
+  // console.log(contentSize(currentPracticeText));
   /* ---------------- UI ---------------- */
 
   return (

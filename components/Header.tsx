@@ -219,6 +219,7 @@ function Header() {
               <AnimatedBtn isActive={false} LPunctuation="{" RPunctuation="}">
                 <span className="mx-1 flex items-center justify-center sm:mx-1.5">
                   <LogOut className="size-5 sm:size-4" />
+                  <span>Log out</span>
                 </span>
               </AnimatedBtn>
             </button>
@@ -237,7 +238,7 @@ function Header() {
               >
                 <span className="mx-1 flex items-center gap-1.5 whitespace-nowrap sm:mx-2">
                   <LogIn className="size-5 sm:size-4" />
-                  <span className="hidden sm:inline">Log In</span>
+                  <span className="inline">Log In</span>
                 </span>
               </AnimatedBtn>
             </Link>

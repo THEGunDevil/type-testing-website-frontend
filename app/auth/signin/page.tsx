@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { UserRound, Mail, LockKeyhole } from "lucide-react";
+import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 import { API_URL } from "@/lib/config";
 import { AuthError, AuthShell, AuthSubmit } from "@/components/AuthShell";
 import { AuthField } from "@/components/AuthField";
@@ -13,10 +14,14 @@ type RegisterPayload = {
   user_name: string;
   email: string;
   password: string;
+  turnstile_token: string;
 };
 
 type FieldErrors = Partial<
-  Record<"userName" | "email" | "password" | "confirmPassword", string>
+  Record<
+    "userName" | "email" | "password" | "confirmPassword" | "captcha",
+    string
+  >
 >;
 
 async function registerRequest(payload: RegisterPayload) {
@@ -49,10 +54,17 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const turnstileRef = useRef<TurnstileInstance>(null);
 
   const registerMutation = useMutation({
     mutationFn: registerRequest,
     onSuccess: () => router.replace("/auth/login"),
+    // Turnstile tokens are single-use, so get a fresh one after a failed attempt.
+    onError: () => {
+      turnstileRef.current?.reset();
+      setTurnstileToken("");
+    },
   });
 
   // Field errors appear after the first submit; the confirm check is live.
@@ -67,6 +79,9 @@ export default function RegisterPage() {
     }
     if (password.length < 8 || password.length > 72) {
       errors.password = "Password must be 8–72 characters.";
+    }
+    if (!turnstileToken) {
+      errors.captcha = "Complete the verification to continue.";
     }
   }
   if (confirmPassword && password !== confirmPassword) {
@@ -88,11 +103,17 @@ export default function RegisterPage() {
       /^\S+@\S+\.\S+$/.test(mail) &&
       password.length >= 8 &&
       password.length <= 72 &&
-      password === confirmPassword;
+      password === confirmPassword &&
+      !!turnstileToken;
 
     if (!valid) return;
 
-    registerMutation.mutate({ user_name: name, email: mail, password });
+    registerMutation.mutate({
+      user_name: name,
+      email: mail,
+      password,
+      turnstile_token: turnstileToken,
+    });
   }
 
   return (
@@ -168,6 +189,22 @@ export default function RegisterPage() {
           value={confirmPassword}
           onChange={(e) => setConfirmPassword(e.target.value)}
         />
+
+        <div>
+          <Turnstile
+            ref={turnstileRef}
+            siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY!}
+            onSuccess={setTurnstileToken}
+            onExpire={() => setTurnstileToken("")}
+            onError={() => setTurnstileToken("")}
+            options={{ theme: "dark", size: "flexible" }}
+          />
+          {errors.captcha && (
+            <p role="alert" className="mt-1.5 text-xs text-red-400">
+              {errors.captcha}
+            </p>
+          )}
+        </div>
 
         <AuthError message={registerMutation.error?.message} />
 
