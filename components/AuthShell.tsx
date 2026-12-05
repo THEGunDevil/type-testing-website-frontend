@@ -27,8 +27,7 @@ export function AuthShell({
   footer: ReactNode;
 }) {
   return (
-    <main className="grid min-h-screen bg-gray-800 font-jetbrains text-gray-300 lg:grid-cols-2">
-      {/* Brand panel: a sample typing session (desktop only) */}
+    <main className="grid min-h-screen grid-cols-1 bg-gray-800 font-jetbrains text-gray-300 lg:grid-cols-2">      {/* Brand panel: a sample typing session (desktop only) */}
       <aside className="relative hidden overflow-hidden border-r-2 border-gray-500/30 lg:flex lg:flex-col lg:justify-center lg:px-16 lg:pb-12 lg:pt-28 xl:px-24">
         {/* Soft amber glow + faded dot grid, purely decorative */}
         <div
@@ -94,8 +93,8 @@ export function AuthShell({
       </aside>
 
       {/* Form panel */}
-      <section className="flex items-center justify-center px-4 pb-12 pt-24 sm:px-8">
-        <div className="relative w-full max-w-md rounded-md border-2 border-gray-500/30 bg-gray-900/40 p-6 shadow-2xl shadow-black/30 sm:p-8">
+      <section className="flex min-w-0 items-center justify-center px-4 pb-12 pt-24 sm:px-8">
+        <div className="relative w-full min-w-0 max-w-md rounded-md border-2 border-gray-500/30 bg-gray-900/40 p-6 shadow-2xl shadow-black/30 sm:p-8">
           {/* Amber hairline across the top edge */}
           <div
             aria-hidden="true"

@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { UserRound, Mail, LockKeyhole } from "lucide-react";
-import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
+import type { TurnstileInstance } from "@marsidev/react-turnstile";
 import { API_URL } from "@/lib/config";
 import { AuthError, AuthShell, AuthSubmit } from "@/components/AuthShell";
 import { AuthField } from "@/components/AuthField";
+import { AuthTurnstile } from "@/components/AuthTurnstile";
 
 type RegisterPayload = {
   user_name: string;
@@ -59,7 +60,11 @@ export default function RegisterPage() {
 
   const registerMutation = useMutation({
     mutationFn: registerRequest,
-    onSuccess: () => router.replace("/auth/login"),
+    // variables.email is the trimmed address that was actually registered
+    onSuccess: (_data, variables) =>
+      router.push(
+        `/auth/verify-email?email=${encodeURIComponent(variables.email)}`,
+      ),
     // Turnstile tokens are single-use, so get a fresh one after a failed attempt.
     onError: () => {
       turnstileRef.current?.reset();
@@ -190,21 +195,11 @@ export default function RegisterPage() {
           onChange={(e) => setConfirmPassword(e.target.value)}
         />
 
-        <div>
-          <Turnstile
-            ref={turnstileRef}
-            siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY!}
-            onSuccess={setTurnstileToken}
-            onExpire={() => setTurnstileToken("")}
-            onError={() => setTurnstileToken("")}
-            options={{ theme: "dark", size: "flexible" }}
-          />
-          {errors.captcha && (
-            <p role="alert" className="mt-1.5 text-xs text-red-400">
-              {errors.captcha}
-            </p>
-          )}
-        </div>
+        <AuthTurnstile
+          ref={turnstileRef}
+          onToken={setTurnstileToken}
+          error={errors.captcha}
+        />
 
         <AuthError message={registerMutation.error?.message} />
 

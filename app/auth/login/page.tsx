@@ -1,23 +1,26 @@
 "use client";
 
-import { useState, SubmitEvent, useRef } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LockKeyhole, Mail } from "lucide-react";
+import type { TurnstileInstance } from "@marsidev/react-turnstile";
 import { LogInResponse } from "@/models/user";
 import { API_URL } from "@/lib/config";
 import { AuthError, AuthShell, AuthSubmit } from "@/components/AuthShell";
 import { AuthField } from "@/components/AuthField";
+import { AuthTurnstile } from "@/components/AuthTurnstile";
 import { useAuthStore } from "@/store/authStore";
-import { Turnstile, TurnstileInstance } from "@marsidev/react-turnstile";
 
 type LoginPayload = {
   email: string;
   password: string;
   turnstile_token: string;
 };
+
 type FieldErrors = Partial<Record<"email" | "password" | "captcha", string>>;
+
 async function loginRequest(payload: LoginPayload): Promise<LogInResponse> {
   let response: Response;
   try {
@@ -33,27 +36,33 @@ async function loginRequest(payload: LoginPayload): Promise<LogInResponse> {
     );
   }
 
+  const data = await response.json().catch(() => ({}));
+
   if (!response.ok) {
-    throw new Error(
-      response.status >= 500
-        ? "Something went wrong on our side. Please try again."
-        : "Invalid email or password.",
-    );
+    if (response.status >= 500) {
+      throw new Error("Something went wrong on our side. Please try again.");
+    }
+    if (response.status === 401) {
+      throw new Error("Invalid email or password.");
+    }
+    // 400 (e.g. failed Turnstile), 403, 429...: show what the server said
+    throw new Error(data.error || "Login failed. Please try again.");
   }
 
-  return response.json();
+  return data as LogInResponse;
 }
 
 export default function LoginPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const setUser = useAuthStore((state) => state.setUser);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const setUser = useAuthStore((state) => state.setUser);
   const [submitted, setSubmitted] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
   const turnstileRef = useRef<TurnstileInstance>(null);
+
   const loginMutation = useMutation({
     mutationFn: loginRequest,
     onSuccess: (data) => {
@@ -62,11 +71,13 @@ export default function LoginPage() {
       router.replace("/");
       router.refresh();
     },
+    // Turnstile tokens are single-use, so get a fresh one after a failed attempt.
     onError: () => {
       turnstileRef.current?.reset();
       setTurnstileToken("");
     },
   });
+
   const errors: FieldErrors = {};
   if (submitted) {
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
@@ -79,19 +90,23 @@ export default function LoginPage() {
       errors.captcha = "Complete the verification to continue.";
     }
   }
-  function handleLogin(e: SubmitEvent<HTMLFormElement>) {
+
+  function handleLogin(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setSubmitted(true);
-  
-    const emailValid = /^\S+@\S+\.\S+$/.test(email.trim());
-    const passwordValid = password.length >= 8 && password.length <= 72;
-  
-    if (!emailValid || !passwordValid || !turnstileToken) {
-      return;
-    }
-  
+    loginMutation.reset();
+
+    const mail = email.trim();
+    const valid =
+      /^\S+@\S+\.\S+$/.test(mail) &&
+      password.length >= 8 &&
+      password.length <= 72 &&
+      !!turnstileToken;
+
+    if (!valid) return;
+
     loginMutation.mutate({
-      email: email.trim(),
+      email: mail,
       password,
       turnstile_token: turnstileToken,
     });
@@ -105,7 +120,7 @@ export default function LoginPage() {
         <>
           Don&apos;t have an account?{" "}
           <Link
-            href="/auth/signin"
+            href="/auth/register"
             className="font-semibold text-amber-500 hover:text-amber-400"
           >
             Create one
@@ -113,7 +128,7 @@ export default function LoginPage() {
         </>
       }
     >
-      <form onSubmit={handleLogin} className="space-y-5 ">
+      <form onSubmit={handleLogin} noValidate className="space-y-5">
         <AuthField
           label="Email address"
           icon={Mail}
@@ -121,6 +136,7 @@ export default function LoginPage() {
           required
           autoComplete="email"
           placeholder="you@example.com"
+          error={errors.email}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
         />
@@ -132,24 +148,17 @@ export default function LoginPage() {
           required
           autoComplete="current-password"
           placeholder="Enter your password"
+          error={errors.password}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        <div>
-          <Turnstile
-            ref={turnstileRef}
-            siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY!}
-            onSuccess={setTurnstileToken}
-            onExpire={() => setTurnstileToken("")}
-            onError={() => setTurnstileToken("")}
-            options={{ theme: "dark", size: "flexible" }}
-          />
-          {errors.captcha && (
-            <p role="alert" className="mt-1.5 text-xs text-red-400">
-              {errors.captcha}
-            </p>
-          )}
-        </div>
+
+        <AuthTurnstile
+          ref={turnstileRef}
+          onToken={setTurnstileToken}
+          error={errors.captcha}
+        />
+
         <AuthError message={loginMutation.error?.message} />
 
         <AuthSubmit

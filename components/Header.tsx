@@ -28,10 +28,10 @@ const navigations = [
   { title: "About", url: "/about", icon: InfoIcon, external: false },
 ];
 const linkClass = (active: boolean, hideOnMobile = false) => `
-  group ${hideOnMobile ? "hidden sm:flex" : "flex"} items-center justify-center
-  min-h-10 min-w-10 sm:min-h-0 sm:min-w-0
+  group ${hideOnMobile ? "hidden lg:flex" : "flex"} items-center justify-center
+  min-h-10 min-w-10 md:min-h-0 md:min-w-0
   rounded-md py-2
-  text-xs sm:px-3 sm:text-sm
+  text-xs md:px-3 md:text-sm
   transition-colors duration-300
   ${active ? "text-amber-400" : "text-gray-800 hover:text-amber-500"}
 `;
@@ -62,7 +62,6 @@ function Header() {
   const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
-  // 2. Add state inside Header(), next to the other hooks
   const [showLogoutDialog, setShowLogoutDialog] = useState<boolean>(false);
   const [isLoggingOut, setIsLoggingOut] = useState<boolean>(false);
   const {
@@ -158,9 +157,9 @@ function Header() {
                     LPunctuation="{"
                     RPunctuation="}"
                   >
-                    <span className="mx-1 flex items-center gap-1 whitespace-nowrap sm:mx-2">
-                      <Icon className="size-5 sm:size-4" />
-                      <span className="hidden sm:inline">{nav.title}</span>
+                    <span className="mx-1 flex items-center gap-1 whitespace-nowrap md:mx-2">
+                      <Icon className="size-5 md:size-4" />
+                      <span className="hidden md:inline">{nav.title}</span>
                     </span>
                   </AnimatedBtn>
                 </Link>
@@ -171,10 +170,10 @@ function Header() {
       </nav>
 
       {/* User section */}
-      <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+      <div className="flex shrink-0 items-center gap-0.5 sm:gap-3">
         {user ? (
-          <>
-            {/* Username link: hidden on phones, the avatar goes to the same page */}
+          <div className="flex items-center gap-0.5 sm:gap-3">
+            {/* Username link: only from lg up, the avatar goes to the same page */}
             <Link
               href="/profile"
               aria-label={`${user.user_name}'s profile`}
@@ -191,10 +190,26 @@ function Header() {
               </AnimatedBtn>
             </Link>
 
+            {/* Icon-only below md; the text label shows from md up */}
+            <button
+              type="button"
+              onClick={() => setShowLogoutDialog(true)}
+              aria-label="Log out"
+              title="Log out"
+              className={`${linkClass(false)} cursor-pointer`}
+            >
+              <AnimatedBtn isActive={false} LPunctuation="{" RPunctuation="}">
+                <span className="mx-1 flex items-center justify-center gap-1.5 whitespace-nowrap md:mx-2">
+                  <LogOut className="size-5 shrink-0 md:size-4" />
+                  <span className="hidden md:inline">Log out</span>
+                </span>
+              </AnimatedBtn>
+            </button>
+
             <Link
               href="/profile"
               aria-label={`${user.user_name}'s profile`}
-              className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-amber-900 ring-2 ring-transparent transition hover:ring-amber-400"
+              className="ml-1 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-amber-900 ring-2 ring-transparent transition hover:ring-amber-400 sm:ml-0 sm:h-9 sm:w-9"
             >
               {user.avatar_url ? (
                 <Image
@@ -209,49 +224,24 @@ function Header() {
                 <UserRound size={20} className="text-amber-100" />
               )}
             </Link>
-
-            <button
-              onClick={() => setShowLogoutDialog(true)}
-              aria-label="Log out"
-              title="Log out"
-              className={`${linkClass(false)} cursor-pointer`}
-            >
-              <AnimatedBtn isActive={false} LPunctuation="{" RPunctuation="}">
-                <span className="mx-1 flex items-center justify-center sm:mx-1.5">
-                  <LogOut className="size-5 sm:size-4" />
-                  <span>Log out</span>
-                </span>
-              </AnimatedBtn>
-            </button>
-          </>
+          </div>
         ) : (
-          <>
-            <Link
-              href="/auth/login"
-              aria-label="Log in"
-              className={linkClass(pathname === "/auth/login")}
+          <Link
+            href="/auth/login"
+            aria-label="Log in"
+            className={linkClass(pathname === "/auth/login")}
+          >
+            <AnimatedBtn
+              isActive={pathname === "/auth/login"}
+              LPunctuation="{"
+              RPunctuation="}"
             >
-              <AnimatedBtn
-                isActive={pathname === "/auth/login"}
-                LPunctuation="{"
-                RPunctuation="}"
-              >
-                <span className="mx-1 flex items-center gap-1.5 whitespace-nowrap sm:mx-2">
-                  <LogIn className="size-5 sm:size-4" />
-                  <span className="inline">Log In</span>
-                </span>
-              </AnimatedBtn>
-            </Link>
-
-            {/* Placeholder avatar: hidden on phones, the Log In icon covers it */}
-            <Link
-              href="/auth/login"
-              aria-label="Log in"
-              className="hidden h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-amber-900 transition hover:bg-amber-800 sm:flex"
-            >
-              <UserRound size={20} className="text-amber-100" />
-            </Link>
-          </>
+              <span className="mx-1 flex items-center gap-1.5 whitespace-nowrap sm:mx-2">
+                <LogIn className="size-5 sm:size-4" />
+                <span className="inline">Log In</span>
+              </span>
+            </AnimatedBtn>
+          </Link>
         )}
       </div>
       <ConfirmDialog

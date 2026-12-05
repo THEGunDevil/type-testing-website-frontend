@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, SubmitEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
@@ -38,18 +38,18 @@ function VerifyForm() {
   const [code, setCode] = useState("");
   const [submitted, setSubmitted] = useState(false);
   // A code was just sent when the person arrived, so start on cooldown.
-  const [cooldown, setCooldown] = useState(RESEND_SECONDS);
+  const [cooldown, setCooldown] = useState<number>(RESEND_SECONDS);
 
   const verifyMutation = useMutation({
     mutationFn: (payload: { email: string; code: string }) =>
-      postJson("/auth/verify-email", payload, "Verification failed. Please try again."),
+      postJson("/otp/verify", payload, "Verification failed. Please try again."),
     onSuccess: () => router.replace("/auth/login"),
     onError: () => setCode(""),
   });
 
   const resendMutation = useMutation({
     mutationFn: (payload: { email: string }) =>
-      postJson("/auth/resend-code", payload, "Couldn't send a new code. Please try again."),
+      postJson("/otp/resend", payload, "Couldn't send a new code. Please try again."),
     onSuccess: () => {
       setCode("");
       setCooldown(RESEND_SECONDS);
@@ -67,7 +67,7 @@ function VerifyForm() {
       ? `Enter the ${CODE_LENGTH}-digit code.`
       : undefined;
 
-  function handleVerify(e: FormEvent<HTMLFormElement>) {
+  function handleVerify(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     setSubmitted(true);
     verifyMutation.reset();
