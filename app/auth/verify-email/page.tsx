@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState, SubmitEvent } from "react";
+import { Suspense, useEffect, useRef, useState, SubmitEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
@@ -34,6 +34,7 @@ async function postJson(path: string, body: unknown, fallbackError: string) {
 function VerifyForm() {
   const router = useRouter();
   const email = useSearchParams().get("email")?.trim() ?? "";
+  const codeRef = useRef<HTMLInputElement>(null);
 
   const [code, setCode] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -43,7 +44,10 @@ function VerifyForm() {
   const verifyMutation = useMutation({
     mutationFn: (payload: { email: string; code: string }) =>
       postJson("/otp/verify", payload, "Verification failed. Please try again."),
-    onSuccess: () => router.replace("/auth/login"),
+    // Show the green success state for a moment before leaving
+    onSuccess: () => {
+      setTimeout(() => router.replace("/auth/login"), 700);
+    },
     onError: () => setCode(""),
   });
 
@@ -53,6 +57,7 @@ function VerifyForm() {
     onSuccess: () => {
       setCode("");
       setCooldown(RESEND_SECONDS);
+      codeRef.current?.focus();
     },
   });
 
@@ -62,19 +67,27 @@ function VerifyForm() {
     return () => clearTimeout(timer);
   }, [cooldown]);
 
+  const verified = verifyMutation.isSuccess;
+  const busy = verifyMutation.isPending || verified;
+
   const codeError =
-    submitted && code.length !== CODE_LENGTH
+    submitted && code.length !== CODE_LENGTH && !verifyMutation.error
       ? `Enter the ${CODE_LENGTH}-digit code.`
       : undefined;
+
+  function submitCode(value: string) {
+    if (busy) return;
+    setSubmitted(true);
+    verifyMutation.reset();
+    resendMutation.reset();
+    verifyMutation.mutate({ email, code: value });
+  }
 
   function handleVerify(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     setSubmitted(true);
-    verifyMutation.reset();
-    resendMutation.reset();
-
     if (code.length !== CODE_LENGTH) return;
-    verifyMutation.mutate({ email, code });
+    submitCode(code);
   }
 
   function handleResend() {
@@ -121,19 +134,21 @@ function VerifyForm() {
     >
       <form onSubmit={handleVerify} noValidate className="space-y-5">
         <AuthCodeInput
+          ref={codeRef}
           label="Verification code"
           length={CODE_LENGTH}
           value={code}
           onChange={setCode}
-          error={codeError}
+          // Verifies automatically as soon as the last digit is entered
+          onComplete={submitCode}
+          error={codeError ?? verifyMutation.error?.message}
+          success={verified}
           hint="Check your spam folder if you don't see it."
-          disabled={verifyMutation.isPending}
+          disabled={busy}
           autoFocus
         />
 
-        <AuthError
-          message={verifyMutation.error?.message ?? resendMutation.error?.message}
-        />
+        <AuthError message={resendMutation.error?.message} />
 
         {resendMutation.isSuccess && (
           <p role="status" className="text-sm text-amber-500">
@@ -142,9 +157,9 @@ function VerifyForm() {
         )}
 
         <AuthSubmit
-          pending={verifyMutation.isPending}
+          pending={busy}
           label="Verify email"
-          pendingLabel="Verifying…"
+          pendingLabel={verified ? "Verified. Redirecting…" : "Verifying…"}
         />
 
         <p className="text-center text-sm text-gray-400">
@@ -152,7 +167,7 @@ function VerifyForm() {
           <button
             type="button"
             onClick={handleResend}
-            disabled={cooldown > 0 || resendMutation.isPending}
+            disabled={cooldown > 0 || resendMutation.isPending || busy}
             className="cursor-pointer font-semibold text-amber-500 hover:text-amber-400 focus-visible:outline-2 focus-visible:outline-amber-500 disabled:cursor-not-allowed disabled:text-gray-500 disabled:hover:text-gray-500"
           >
             {resendMutation.isPending
