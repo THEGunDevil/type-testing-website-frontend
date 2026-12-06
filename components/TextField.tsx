@@ -16,8 +16,7 @@ import {
  * as incorrect, and it keeps typedLetterArr index-aligned with the practice text.
  */
 const SKIPPED = "\u200B";
-/** Always present in the hidden textarea so soft-keyboard Backspace has something to delete. */
-const INPUT_SENTINEL = "\u200B";
+
 /** "line" (thin bar), "block" (as wide as the letter) or "underline" */
 const CARET_STYLE: "line" | "block" | "underline" = "line";
 
@@ -64,11 +63,20 @@ function TextField({
   const caretRef = useRef<HTMLSpanElement>(null);
   const charRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const completedRef = useRef(false);
+  const composingRef = useRef(false);
 
   const [isFocused, setIsFocused] = useState(false);
 
   const n = typedLetterArr.length;
   const len = practiceTextLetters.length;
+
+  /**
+   * The hidden textarea always mirrors what has been typed so far.
+   * Because its value matches the DOM while typing, React never rewrites it,
+   * so the phone keyboard's composition stays intact. When the value gets
+   * shorter, we know Backspace was pressed (works on every soft keyboard).
+   */
+  const textValue = useMemo(() => typedLetterArr.join(""), [typedLetterArr]);
 
   /* ---------- Split the text into words (trailing space included) ---------- */
   const words = useMemo<Word[]>(() => {
@@ -88,10 +96,12 @@ function TextField({
 
   /* ---------- Input ---------- */
 
-  // The textarea is always empty, so onChange only ever receives what was just typed.
+  // Keep the textarea's own caret at the end so Backspace always deletes
+  // the last typed letter, even if the user taps in the middle.
   const moveCaretToEnd = () => {
     const el = textareaRef.current;
-    if (!el) return;
+    if (!el || composingRef.current) return;
+
     const end = el.value.length;
     if (el.selectionStart !== end || el.selectionEnd !== end) {
       el.setSelectionRange(end, end);
@@ -102,46 +112,40 @@ function TextField({
     if (timeUp) return;
 
     const raw = e.target.value;
+    const prev = textValue;
+    if (raw === prev) return;
 
-    // Sentinel was deleted: this is Backspace from a soft keyboard
-    if (raw === "") {
-      const next = deleteBack(
-        practiceTextLetters,
-        typedLetterArr,
-        false,
-        SKIPPED,
-      );
-      if (next !== typedLetterArr) setTypedLetterArr(next);
-      return;
+    // Longest shared prefix: everything after it was removed or added
+    let p = 0;
+    const max = Math.min(raw.length, prev.length);
+    while (p < max && raw[p] === prev[p]) p++;
+
+    const removed = prev.length - p;
+    const added = raw.slice(p);
+
+    let next = typedLetterArr;
+
+    for (let i = 0; i < removed; i++) {
+      next = deleteBack(practiceTextLetters, next, false, SKIPPED);
+    }
+    if (added) {
+      next = applyInput(practiceTextLetters, next, added, SKIPPED);
     }
 
-    // Strip the sentinel; what's left is what was just typed
-    const typed = raw.split(INPUT_SENTINEL).join("");
-    if (!typed) return;
-
-    const next = applyInput(
-      practiceTextLetters,
-      typedLetterArr,
-      typed,
-      SKIPPED,
-    );
     if (next === typedLetterArr) return;
 
-    if (!isStarted) setIsStarted(true);
+    if (!isStarted && added) setIsStarted(true);
     setTypedLetterArr(next);
   };
 
+  // Only Ctrl/Alt/Cmd + Backspace (delete whole word) needs special handling.
+  // Plain Backspace flows through onChange on both desktop and phone.
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (timeUp || e.key !== "Backspace") return;
+    if (!(e.ctrlKey || e.altKey || e.metaKey)) return;
 
     e.preventDefault();
-    const wholeWord = e.ctrlKey || e.altKey || e.metaKey;
-    const next = deleteBack(
-      practiceTextLetters,
-      typedLetterArr,
-      wholeWord,
-      SKIPPED,
-    );
+    const next = deleteBack(practiceTextLetters, typedLetterArr, true, SKIPPED);
     if (next !== typedLetterArr) setTypedLetterArr(next);
   };
 
@@ -304,13 +308,20 @@ function TextField({
         </div>
       )}
 
-      {/* Invisible input. Always empty; we read only what was just typed. */}
+      {/* Invisible input. Its value mirrors what has been typed, so a shorter
+          value on change means Backspace (works on phone keyboards too). */}
       <textarea
         ref={textareaRef}
-        value={INPUT_SENTINEL}
+        value={textValue}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
         onSelect={moveCaretToEnd}
+        onCompositionStart={() => {
+          composingRef.current = true;
+        }}
+        onCompositionEnd={() => {
+          composingRef.current = false;
+        }}
         onFocus={() => {
           setIsFocused(true);
           moveCaretToEnd();
@@ -322,6 +333,7 @@ function TextField({
         autoComplete="off"
         autoCorrect="off"
         autoCapitalize="off"
+        data-gramm="false"
         disabled={timeUp}
         aria-label="Typing input"
         className="absolute inset-0 z-10 m-0 h-full w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-transparent caret-transparent outline-none cursor-default"
