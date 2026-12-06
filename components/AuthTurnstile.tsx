@@ -8,21 +8,22 @@ type AuthTurnstileProps = {
   error?: string;
 };
 
-// The "flexible" Turnstile widget never gets narrower than 300px. Inside the
-// auth card on a small phone there is less room than that, which pushes the
-// card past the screen edge. Below 300px we switch to the "compact" widget.
-const MIN_FLEXIBLE_WIDTH = 300;
+// The "flexible" widget is always 65px tall and never narrower than 300px.
+const WIDGET_WIDTH = 300;
+const WIDGET_HEIGHT = 65;
 
 export const AuthTurnstile = forwardRef<TurnstileInstance, AuthTurnstileProps>(
   function AuthTurnstile({ onToken, error }, ref) {
-    const wrapperRef = useRef<HTMLDivElement>(null);
-    const [compact, setCompact] = useState(false);
+    const frameRef = useRef<HTMLDivElement>(null);
+    const [scale, setScale] = useState(1);
 
     useEffect(() => {
-      const el = wrapperRef.current;
+      const el = frameRef.current;
       if (!el) return;
 
-      const update = () => setCompact(el.clientWidth < MIN_FLEXIBLE_WIDTH);
+      // +2 because the widget is nudged 1px past each edge to hide its border
+      const update = () =>
+        setScale(Math.min(1, (el.clientWidth + 2) / WIDGET_WIDTH));
       update();
 
       const observer = new ResizeObserver(update);
@@ -30,19 +31,34 @@ export const AuthTurnstile = forwardRef<TurnstileInstance, AuthTurnstileProps>(
       return () => observer.disconnect();
     }, []);
 
+    const scaled = scale < 1;
+
     return (
       <div>
-        <div ref={wrapperRef} className="w-full min-w-0">
-          <Turnstile
-            // A different size needs a fresh widget, so remount when it changes
-            key={compact ? "compact" : "flexible"}
-            ref={ref}
-            siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY!}
-            onSuccess={onToken}
-            onExpire={() => onToken("")}
-            onError={() => onToken("")}
-            options={{ theme: "dark", size: compact ? "compact" : "flexible" }}
-          />
+        <div
+          ref={frameRef}
+          // Fixed height, so the form doesn't jump while the widget loads
+          style={{ height: Math.round(WIDGET_HEIGHT * scale) }}
+          className="relative w-full min-w-0 overflow-hidden border border-white bg-[#232323]"
+        >
+          {/* Absolutely positioned so the widget can never widen the card */}
+          <div
+            style={{
+              width: scaled ? WIDGET_WIDTH : "calc(100% + 2px)",
+              transform: scaled ? `scale(${scale})` : undefined,
+              transformOrigin: "top left",
+            }}
+            className="absolute -left-px -top-px"
+          >
+            <Turnstile
+              ref={ref}
+              siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY!}
+              onSuccess={onToken}
+              onExpire={() => onToken("")}
+              onError={() => onToken("")}
+              options={{ theme: "dark", size: "flexible" }}
+            />
+          </div>
         </div>
 
         {error && (

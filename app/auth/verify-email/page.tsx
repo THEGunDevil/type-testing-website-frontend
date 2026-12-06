@@ -1,192 +1,188 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState, SubmitEvent } from "react";
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useMutation } from "@tanstack/react-query";
-import { API_URL } from "@/lib/config";
-import { AuthError, AuthShell, AuthSubmit } from "@/components/AuthShell";
-import { AuthCodeInput } from "@/components/AuthCodeInput";
+import { Fragment, forwardRef, useEffect, useId, useRef } from "react";
+import { OTPInput, REGEXP_ONLY_DIGITS, type SlotProps } from "input-otp";
 
-const CODE_LENGTH = 6;
-const RESEND_SECONDS = 30;
+type AuthCodeInputProps = {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  /** Called once when the last digit is entered (typed, pasted or autofilled). */
+  onComplete?: (value: string) => void;
+  length?: number;
+  /** Digits per visual group, e.g. 3 renders 123 - 456. */
+  groupSize?: number;
+  hint?: string;
+  error?: string;
+  success?: boolean;
+  disabled?: boolean;
+  autoFocus?: boolean;
+};
 
-async function postJson(path: string, body: unknown, fallbackError: string) {
-  let response: Response;
-  try {
-    response = await fetch(`${API_URL}${path}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify(body),
-    });
-  } catch {
-    throw new Error("Can't reach the server. Check your connection and try again.");
-  }
-
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(data.error || fallbackError);
-  }
-  return data;
+function canAnimate() {
+  return (
+    typeof window !== "undefined" &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 }
 
-function VerifyForm() {
-  const router = useRouter();
-  const email = useSearchParams().get("email")?.trim() ?? "";
-  const codeRef = useRef<HTMLInputElement>(null);
+/* ---------------- One visual slot ---------------- */
 
-  const [code, setCode] = useState("");
-  const [submitted, setSubmitted] = useState(false);
-  // A code was just sent when the person arrived, so start on cooldown.
-  const [cooldown, setCooldown] = useState<number>(RESEND_SECONDS);
+function Slot({
+  char,
+  isActive,
+  hasFakeCaret,
+  error,
+  success,
+}: SlotProps & { error: boolean; success: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const previousChar = useRef(char);
+  const filled = char !== null;
 
-  const verifyMutation = useMutation({
-    mutationFn: (payload: { email: string; code: string }) =>
-      postJson("/otp/verify", payload, "Verification failed. Please try again."),
-    // Show the green success state for a moment before leaving
-    onSuccess: () => {
-      setTimeout(() => router.replace("/auth/login"), 700);
-    },
-    onError: () => setCode(""),
-  });
-
-  const resendMutation = useMutation({
-    mutationFn: (payload: { email: string }) =>
-      postJson("/otp/resend", payload, "Couldn't send a new code. Please try again."),
-    onSuccess: () => {
-      setCode("");
-      setCooldown(RESEND_SECONDS);
-      codeRef.current?.focus();
-    },
-  });
-
+  // A small "pop" when a digit lands in this slot
   useEffect(() => {
-    if (cooldown <= 0) return;
-    const timer = setTimeout(() => setCooldown((s) => s - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [cooldown]);
+    if (char && !previousChar.current && canAnimate()) {
+      ref.current?.animate(
+        [
+          { transform: "scale(0.85)", opacity: 0.5 },
+          { transform: "scale(1.06)", opacity: 1, offset: 0.6 },
+          { transform: "scale(1)", opacity: 1 },
+        ],
+        { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+      );
+    }
+    previousChar.current = char;
+  }, [char]);
 
-  const verified = verifyMutation.isSuccess;
-  const busy = verifyMutation.isPending || verified;
-
-  const codeError =
-    submitted && code.length !== CODE_LENGTH && !verifyMutation.error
-      ? `Enter the ${CODE_LENGTH}-digit code.`
-      : undefined;
-
-  function submitCode(value: string) {
-    if (busy) return;
-    setSubmitted(true);
-    verifyMutation.reset();
-    resendMutation.reset();
-    verifyMutation.mutate({ email, code: value });
-  }
-
-  function handleVerify(e: SubmitEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setSubmitted(true);
-    if (code.length !== CODE_LENGTH) return;
-    submitCode(code);
-  }
-
-  function handleResend() {
-    verifyMutation.reset();
-    resendMutation.reset();
-    setSubmitted(false);
-    resendMutation.mutate({ email });
-  }
-
-  if (!email) {
-    return (
-      <AuthShell
-        title="Verify your email"
-        subtitle="We couldn't tell which email address to verify."
-        footer={
-          <Link
-            href="/auth/register"
-            className="font-semibold text-amber-500 hover:text-amber-400"
-          >
-            Back to sign up
-          </Link>
-        }
-      >
-        <AuthError message="Open this page from the sign-up flow, or create an account first." />
-      </AuthShell>
-    );
-  }
+  const tone = success
+    ? "border-emerald-400/60 bg-emerald-950/20 text-emerald-400"
+    : error
+      ? `border-red-400/60 text-red-400 ${isActive ? "ring-2 ring-red-400/20" : ""}`
+      : isActive
+        ? "border-amber-600 text-amber-500 ring-2 ring-amber-600/20 shadow-[0_0_24px_-8px_rgba(217,119,6,0.7)]"
+        : filled
+          ? "border-gray-500/50 text-amber-500"
+          : "border-gray-500/30 text-amber-500";
 
   return (
-    <AuthShell
-      title="Check your email"
-      subtitle={`We sent a ${CODE_LENGTH}-digit code to ${email}. It can take a minute to arrive.`}
-      footer={
-        <>
-          Wrong email?{" "}
-          <Link
-            href="/auth/register"
-            className="font-semibold text-amber-500 hover:text-amber-400"
-          >
-            Start over
-          </Link>
-        </>
-      }
+    <div
+      ref={ref}
+      className={`flex h-12 min-w-0 flex-1 items-center justify-center rounded-md border bg-gray-900 text-xl font-bold tabular-nums transition-[border-color,box-shadow,background-color,color] duration-200 sm:h-14 sm:text-2xl ${tone}`}
     >
-      <form onSubmit={handleVerify} noValidate className="space-y-5">
-        <AuthCodeInput
-          ref={codeRef}
-          label="Verification code"
-          length={CODE_LENGTH}
-          value={code}
-          onChange={setCode}
-          // Verifies automatically as soon as the last digit is entered
-          onComplete={submitCode}
-          error={codeError ?? verifyMutation.error?.message}
-          success={verified}
-          hint="Check your spam folder if you don't see it."
-          disabled={busy}
-          autoFocus
-        />
+      {char ? (
+        char
+      ) : hasFakeCaret ? (
+        <span className="h-6 w-0.5 rounded-full bg-amber-500 motion-safe:animate-pulse" />
+      ) : (
+        <span className="h-1 w-1 rounded-full bg-gray-700" />
+      )}
+    </div>
+  );
+}
 
-        <AuthError message={resendMutation.error?.message} />
+/* ---------------- The input ---------------- */
 
-        {resendMutation.isSuccess && (
-          <p role="status" className="text-sm text-amber-500">
-            New code sent. Check your inbox.
+/**
+ * One-time-code input built on `input-otp`, the library behind shadcn/ui's
+ * InputOTP. It renders ONE real input with decorative slots on top, and it
+ * handles paste, SMS/email autofill, mobile keyboards, and password-manager
+ * badges. The `ref` points at the real input.
+ */
+export const AuthCodeInput = forwardRef<HTMLInputElement, AuthCodeInputProps>(
+  function AuthCodeInput(
+    {
+      label,
+      value,
+      onChange,
+      onComplete,
+      length = 6,
+      groupSize = 3,
+      hint,
+      error,
+      success,
+      disabled,
+      autoFocus,
+    },
+    ref,
+  ) {
+    const id = useId();
+    const messageId = `${id}-message`;
+    const rowRef = useRef<HTMLDivElement>(null);
+    const message = error ?? hint;
+
+    // Shake the row when an error appears
+    useEffect(() => {
+      if (!error || !canAnimate()) return;
+      rowRef.current?.animate(
+        [
+          { transform: "translateX(0)" },
+          { transform: "translateX(-8px)" },
+          { transform: "translateX(7px)" },
+          { transform: "translateX(-5px)" },
+          { transform: "translateX(3px)" },
+          { transform: "translateX(0)" },
+        ],
+        { duration: 380, easing: "ease-out" },
+      );
+    }, [error]);
+
+    return (
+      // `group/field` matches AuthField so the label reacts to focus
+      <div className="group/field">
+        <label
+          htmlFor={id}
+          className="mb-2 block text-xs font-medium uppercase tracking-wider text-gray-400 transition-colors duration-300 group-focus-within/field:text-amber-500"
+        >
+          {label}
+        </label>
+
+        <div ref={rowRef}>
+          <OTPInput
+            ref={ref}
+            id={id}
+            maxLength={length}
+            value={value}
+            onChange={onChange}
+            onComplete={onComplete}
+            pattern={REGEXP_ONLY_DIGITS}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            autoFocus={autoFocus}
+            // readOnly (not disabled) so the keyboard and focus stay put
+            readOnly={disabled}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={message ? messageId : undefined}
+            containerClassName={`flex w-full items-center gap-2 transition-opacity duration-300 sm:gap-2.5 ${
+              disabled && !success ? "opacity-60" : ""
+            }`}
+            render={({ slots }) => (
+              <>
+                {slots.map((slot, i) => (
+                  <Fragment key={i}>
+                    {i > 0 && i % groupSize === 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="mx-0.5 h-0.5 w-2 shrink-0 rounded-full bg-gray-600 sm:w-3"
+                      />
+                    )}
+                    <Slot {...slot} error={!!error} success={!!success} />
+                  </Fragment>
+                ))}
+              </>
+            )}
+          />
+        </div>
+
+        {message && (
+          <p
+            id={messageId}
+            role={error ? "alert" : undefined}
+            className={`mt-2 text-xs ${error ? "text-red-400" : "text-gray-400"}`}
+          >
+            {message}
           </p>
         )}
-
-        <AuthSubmit
-          pending={busy}
-          label="Verify email"
-          pendingLabel={verified ? "Verified. Redirecting…" : "Verifying…"}
-        />
-
-        <p className="text-center text-sm text-gray-400">
-          Didn&apos;t get a code?{" "}
-          <button
-            type="button"
-            onClick={handleResend}
-            disabled={cooldown > 0 || resendMutation.isPending || busy}
-            className="cursor-pointer font-semibold text-amber-500 hover:text-amber-400 focus-visible:outline-2 focus-visible:outline-amber-500 disabled:cursor-not-allowed disabled:text-gray-500 disabled:hover:text-gray-500"
-          >
-            {resendMutation.isPending
-              ? "Sending…"
-              : cooldown > 0
-                ? `Resend in ${cooldown}s`
-                : "Resend code"}
-          </button>
-        </p>
-      </form>
-    </AuthShell>
-  );
-}
-
-// useSearchParams needs a Suspense boundary in the Next.js app router.
-export default function VerifyEmailPage() {
-  return (
-    <Suspense fallback={null}>
-      <VerifyForm />
-    </Suspense>
-  );
-}
+      </div>
+    );
+  },
+);
