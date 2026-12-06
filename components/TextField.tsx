@@ -16,7 +16,8 @@ import {
  * as incorrect, and it keeps typedLetterArr index-aligned with the practice text.
  */
 const SKIPPED = "\u200B";
-
+/** Always present in the hidden textarea so soft-keyboard Backspace has something to delete. */
+const INPUT_SENTINEL = "\u200B";
 /** "line" (thin bar), "block" (as wide as the letter) or "underline" */
 const CARET_STYLE: "line" | "block" | "underline" = "line";
 
@@ -88,13 +89,40 @@ function TextField({
   /* ---------- Input ---------- */
 
   // The textarea is always empty, so onChange only ever receives what was just typed.
+  const moveCaretToEnd = () => {
+    const el = textareaRef.current;
+    if (!el) return;
+    const end = el.value.length;
+    if (el.selectionStart !== end || el.selectionEnd !== end) {
+      el.setSelectionRange(end, end);
+    }
+  };
+
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     if (timeUp) return;
+
+    const raw = e.target.value;
+
+    // Sentinel was deleted: this is Backspace from a soft keyboard
+    if (raw === "") {
+      const next = deleteBack(
+        practiceTextLetters,
+        typedLetterArr,
+        false,
+        SKIPPED,
+      );
+      if (next !== typedLetterArr) setTypedLetterArr(next);
+      return;
+    }
+
+    // Strip the sentinel; what's left is what was just typed
+    const typed = raw.split(INPUT_SENTINEL).join("");
+    if (!typed) return;
 
     const next = applyInput(
       practiceTextLetters,
       typedLetterArr,
-      e.target.value,
+      typed,
       SKIPPED,
     );
     if (next === typedLetterArr) return;
@@ -279,10 +307,14 @@ function TextField({
       {/* Invisible input. Always empty; we read only what was just typed. */}
       <textarea
         ref={textareaRef}
-        value=""
+        value={INPUT_SENTINEL}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
-        onFocus={() => setIsFocused(true)}
+        onSelect={moveCaretToEnd}
+        onFocus={() => {
+          setIsFocused(true);
+          moveCaretToEnd();
+        }}
         onBlur={() => setIsFocused(false)}
         onPaste={(e) => e.preventDefault()}
         onCut={(e) => e.preventDefault()}

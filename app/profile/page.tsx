@@ -11,47 +11,36 @@ import {
   Target,
   Zap,
   Keyboard,
-  Clock3,
   ArrowRight,
   ShieldCheck,
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
 import Loader from "@/components/Loader";
-import { fetchUser } from "@/components/Header";
 import { useQuery } from "@tanstack/react-query";
+import { API_URL } from "@/lib/config";
+
+// Keys must match the json tags on models.ProfileResponse in Go.
+type Profile = {
+  user_name: string;
+  email: string;
+  role: "user" | "agent" | "sys_admin" | string;
+  avatar_url?: string | null;
+  test_completed: number;
+  best_wpm: number;
+  average_accuracy: number;
+};
 
 const primaryBtn =
   "group inline-flex items-center justify-center gap-2 rounded-md bg-amber-700 px-6 py-3 font-bold text-gray-900 transition-colors hover:bg-amber-600";
 const secondaryBtn =
   "inline-flex items-center justify-center rounded-md border border-gray-600 px-6 py-3 font-bold text-gray-300 transition-colors hover:border-amber-700 hover:text-amber-500";
 
-const stats = [
-  {
-    title: "Tests Completed",
-    value: "—",
-    description: "Your total typing tests",
-    icon: Keyboard,
-  },
-  {
-    title: "Best WPM",
-    value: "—",
-    description: "Your highest speed",
-    icon: Zap,
-  },
-  {
-    title: "Average Accuracy",
-    value: "—",
-    description: "Your typing accuracy",
-    icon: Target,
-  },
-  {
-    title: "Total Practice",
-    value: "—",
-    description: "Time spent practicing",
-    icon: Clock3,
-  },
-];
+const roleLabels: Record<string, string> = {
+  user: "User",
+  agent: "Agent",
+  sys_admin: "System Administrator",
+};
 
 function Notice({
   icon: Icon,
@@ -78,33 +67,62 @@ function Notice({
   );
 }
 
+// Resolves to null when the user is logged out, throws on real failures.
+const fetchProfile = async (): Promise<Profile | null> => {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/profile`, {
+      method: "GET",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+    });
+  } catch {
+    throw new Error(
+      "Can't reach the server. Check your connection and try again.",
+    );
+  }
+
+  if (response.status === 401) return null;
+  if (!response.ok) throw new Error("Failed to fetch profile");
+
+  const json = await response.json();
+  // Backend responds with { message, profile: {...} }
+  return json.profile ?? null;
+};
+
 export default function ProfilePage() {
-  const { data: user, isPending, isError, refetch } = useQuery({
-    queryKey: ["user"],
-    queryFn: fetchUser,
+  const {
+    data: profile,
+    isPending,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ["profile"],
+    queryFn: fetchProfile,
     staleTime: 5 * 60 * 1000,
     retry: false,
   });
+
   if (isPending) {
     return <Loader />;
   }
 
-  if (!user) {
-    // A failed request is not the same as being logged out
-    if (isError) {
-      return (
-        <Notice
-          icon={TriangleAlert}
-          title="Couldn't load your profile"
-          text="Something went wrong while contacting the server."
-        >
-          <button onClick={() => refetch()} className={primaryBtn}>
-            Try again
-          </button>
-        </Notice>
-      );
-    }
+  // A failed request is not the same as being logged out
+  if (isError) {
+    return (
+      <Notice
+        icon={TriangleAlert}
+        title="Couldn't load your profile"
+        text="Something went wrong while contacting the server."
+      >
+        <button onClick={() => refetch()} className={primaryBtn}>
+          Try again
+        </button>
+      </Notice>
+    );
+  }
 
+  if (!profile) {
     return (
       <Notice
         icon={UserRound}
@@ -122,7 +140,33 @@ export default function ProfilePage() {
     );
   }
 
-  const initials = user.user_name.slice(0, 2).toUpperCase();
+  const hasTests = profile.test_completed > 0;
+
+  const stats: {
+    title: string;
+    value: string;
+    description: string;
+    icon: LucideIcon;
+  }[] = [
+    {
+      title: "Tests Completed",
+      value: String(profile.test_completed ?? 0),
+      description: "Your total typing tests",
+      icon: Keyboard,
+    },
+    {
+      title: "Best WPM",
+      value: hasTests ? String(Math.round(profile.best_wpm)) : "—",
+      description: "Your highest speed",
+      icon: Zap,
+    },
+    {
+      title: "Average Accuracy",
+      value: hasTests ? `${profile.average_accuracy.toFixed(1)}%` : "—",
+      description: "Your typing accuracy",
+      icon: Target,
+    },
+  ];
 
   return (
     <main className="min-h-screen bg-gray-800 px-5 pt-14 font-jetbrains text-gray-300">
@@ -131,17 +175,17 @@ export default function ProfilePage() {
         <div className="text-center">
           <div className="mb-6 flex justify-center">
             <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-xl border border-gray-700 bg-gray-900 text-3xl font-bold text-amber-700">
-              {user.avatar_url ? (
+              {profile.avatar_url ? (
                 <Image
-                  src={user.avatar_url}
-                  alt={`${user.user_name}'s avatar`}
+                  src={profile.avatar_url}
+                  alt={`${profile.user_name}'s avatar`}
                   width={96}
                   height={96}
                   priority
                   className="h-full w-full object-cover"
                 />
               ) : (
-                initials
+                profile.user_name.slice(0, 2).toUpperCase()
               )}
             </div>
           </div>
@@ -151,12 +195,12 @@ export default function ProfilePage() {
           </p>
 
           <h1 className="mt-4 text-4xl font-bold text-gray-200 md:text-6xl">
-            {user.user_name}
+            {profile.user_name}
           </h1>
 
           <p className="mt-6 flex items-center justify-center gap-2 break-all text-base text-gray-400 md:text-lg">
             <Mail size={18} className="shrink-0 text-amber-700" />
-            {user.email}
+            {profile.email}
           </p>
 
           <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
@@ -186,7 +230,7 @@ export default function ProfilePage() {
             </h2>
           </div>
 
-          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {stats.map((stat) => {
               const Icon = stat.icon;
 
@@ -227,18 +271,21 @@ export default function ProfilePage() {
               <div className="mt-6 space-y-4 text-sm text-gray-400">
                 <div className="flex justify-between border-b border-gray-800 pb-3">
                   <span>Username</span>
-                  <span className="text-gray-300">{user.user_name}</span>
+                  <span className="text-gray-300">{profile.user_name}</span>
                 </div>
 
                 <div className="flex justify-between border-b border-gray-800 pb-3">
                   <span>Email</span>
                   <span className="break-all text-right text-gray-300">
-                    {user.email}
+                    {profile.email}
                   </span>
                 </div>
+
                 <div className="flex justify-between">
                   <span>Role</span>
-                  <span className="text-gray-300">{user.role === "user" ? "User" : user.role === "agent" ? "Agent" : user.role === "sys_admin" ? "System Administrator" : "User"}</span>
+                  <span className="text-gray-300">
+                    {roleLabels[profile.role] ?? "User"}
+                  </span>
                 </div>
               </div>
             </div>

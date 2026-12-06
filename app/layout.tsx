@@ -121,8 +121,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {children}
           <Footer />
           <SmallScreenNotice />
-          <Analytics />
-          <SpeedInsights />
+          {/*<Analytics />
+          <SpeedInsights />*/}
         </Providers>
       </body>
     </html>
