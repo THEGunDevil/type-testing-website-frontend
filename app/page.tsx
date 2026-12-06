@@ -1,11 +1,8 @@
-// Server component: no "use client". The typing test is its own client
-// component, and everything else on this page is plain HTML from the server.
-
+// app/page.tsx
 import type { Metadata } from "next";
-import TypingTest from "@/components/TypingTest";
+import { API_URL } from "@/lib/config";
+import TypingTest, { type InitialPassage } from "@/components/TypingTest";
 
-// Pages that are "use client" can't export metadata. This is why the homepage
-// couldn't have its own canonical before.
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
@@ -37,12 +34,35 @@ const FAQ = [
   },
 ];
 
-export default function HomePage() {
+async function getInitialPassage(
+  language: "en" | "bn",
+): Promise<InitialPassage | null> {
+  try {
+    const res = await fetch(
+      `${API_URL}/passage?language=${encodeURIComponent(language)}`,
+      { next: { revalidate: 300 } },
+    );
+    if (!res.ok) return null;
+
+    const data = await res.json();
+    if (!data?.passage?.content) return null;
+
+    return {
+      data: data.passage.content as string,
+      passageId: (data.passage.id ?? null) as string | null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export default async function HomePage() {
+  const initialPassage = await getInitialPassage("en");
+
   return (
     <main className="min-h-screen w-full bg-gray-800 px-4 sm:px-6 md:px-12 lg:px-24 xl:px-72">
-      <TypingTest />
+      <TypingTest initialPassage={initialPassage} />
 
-      {/* Static content below the test: real text for visitors and search engines */}
       <section
         aria-labelledby="about-heading"
         className="mx-auto w-full max-w-3xl border-t border-gray-500/20 pb-20 pt-12 font-jetbrains text-gray-300"

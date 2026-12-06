@@ -18,10 +18,19 @@ const DEFAULT_TIMER = 30;
 const TOGGLE_MODES = ["Challenge", "Practice"];
 const LANGUAGE_MODES = ["English", "Bangla"];
 
-export default function TypingTest() {
+export interface InitialPassage {
+  data: string;
+  passageId: string | null;
+}
+
+interface TypingTestProps {
+  initialPassage?: InitialPassage | null;
+}
+
+export default function TypingTest({ initialPassage = null }: TypingTestProps) {
   /* ---- Mode & language ---- */
 
-  const { text, fetchTextOnline, fetchTextOffline } = useTextData();
+  const { text, fetchTextOnline, fetchTextOffline } = useTextData(initialPassage);
   const { handleToggle, activeIndex, modeType } = useToggleMode(TOGGLE_MODES);
   const {
     handleToggle: handleLanguageToggle,
@@ -39,11 +48,10 @@ export default function TypingTest() {
   const [hoveredTimer, setHoveredTimer] = useState<number | null>(null);
   const [isStarted, setIsStarted] = useState(false);
 
-  const [timeUp, setTimeUp] = useState(false); // Challenge finished
-  const [endPracticeSession, setEndPracticeSession] = useState(false); // Practice finished
-  const [practiceSeconds, setPracticeSeconds] = useState(0); // Practice elapsed time
+  const [timeUp, setTimeUp] = useState(false);
+  const [endPracticeSession, setEndPracticeSession] = useState(false);
+  const [practiceSeconds, setPracticeSeconds] = useState(0);
 
-  // Either kind of session is over: lock typing and show the result
   const isFinished = timeUp || endPracticeSession;
 
   /* ---- Typing state ---- */
@@ -69,40 +77,42 @@ export default function TypingTest() {
 
   /* ---- Refs ---- */
 
-  // When typing began (used for Practice mode's elapsed time)
+  const hasInitialPassageRef = useRef(Boolean(initialPassage?.data));
   const startedAtRef = useRef(0);
-
-  // Lets the online/offline listeners check "is the user mid-typing?"
-  // without going stale (state captured inside an effect would be outdated).
   const isTypingRef = useRef<boolean>(false);
+
   useEffect(() => {
     isTypingRef.current = isStarted && !isFinished;
   }, [isStarted, isFinished]);
+
   /* ---------------- Effects ---------------- */
 
-  // Load the passage text (online if possible, otherwise offline)
   useEffect(() => {
     let cancelled = false;
+    const offlineLang = lang === "bn" ? "bangla" : "english";
 
-    async function loadText() {
+    async function loadText(force = false) {
       if (!navigator.onLine) {
-        if (!cancelled) await fetchTextOffline(lang);
+        if (!cancelled) await fetchTextOffline(offlineLang);
         return;
       }
 
       try {
         await fetchTextOnline(lang);
       } catch {
-        if (!cancelled) await fetchTextOffline(lang);
+        if (!cancelled) await fetchTextOffline(offlineLang);
       }
     }
 
-    loadText();
+    if (hasInitialPassageRef.current && lang === "en" && navigator.onLine) {
+      hasInitialPassageRef.current = false;
+    } else {
+      hasInitialPassageRef.current = false;
+      loadText();
+    }
 
-    // Reload when the connection changes, but never replace the passage
-    // while the user is in the middle of typing it.
     const handleConnectionChange = () => {
-      if (!isTypingRef.current) loadText();
+      if (!isTypingRef.current) loadText(true);
     };
 
     window.addEventListener("online", handleConnectionChange);
@@ -113,7 +123,7 @@ export default function TypingTest() {
       window.removeEventListener("online", handleConnectionChange);
       window.removeEventListener("offline", handleConnectionChange);
     };
-  }, [lang]);
+  }, [lang, fetchTextOnline, fetchTextOffline]);
 
   // Remember the moment typing began
   useEffect(() => {
@@ -145,7 +155,6 @@ export default function TypingTest() {
   const stats = useMemo(() => {
     if (!isFinished) return { correct: 0, incorrect: 0, correctWords: 0 };
 
-    // Finished passages + the one that was still in progress
     return calculateStats([
       ...history,
       { letters: currentPracticeTextLetters, typed: typedLetterArr },
@@ -230,8 +239,6 @@ export default function TypingTest() {
 
   /* ---------------- UI ---------------- */
 
-  // The page (app/page.tsx) provides <main> and the side padding. This
-  // component is only the interactive part.
   return (
     <div onMouseDown={keepTypingFocus}>
       <section className="flex min-h-screen w-full flex-col items-center justify-center pb-6 pt-16 font-jetbrains sm:pt-14">

@@ -1,81 +1,48 @@
 import { API_URL } from "@/lib/config";
 import { useCallback, useState } from "react";
 
-export const useTextData = () => {
-  const [text, setText] = useState<{
-    data: string;
-    passageId: string | null;
-    loading: boolean;
-    error: string | null;
-  }>({
-    data: "",
-    passageId: null,
+export interface InitialPassageInput {
+  data: string;
+  passageId: string | null;
+}
+
+export interface TextDataState {
+  data: string;
+  passageId: string | null;
+  loading: boolean;
+  error: string | null;
+}
+
+export const useTextData = (initialPassage?: InitialPassageInput | null) => {
+  const [text, setText] = useState<TextDataState>({
+    data: initialPassage?.data ?? "",
+    passageId: initialPassage?.passageId ?? null,
     loading: false,
     error: null,
   });
 
-
-  const fetchTextOnline = async (ln: string) => {
+  const fetchTextOnline = useCallback(async (ln: string) => {
     setText((prev) => ({
       ...prev,
       passageId: null,
       loading: true,
       error: null,
     }));
-  
+
     try {
       const res = await fetch(
-        `${API_URL}/passage?language=${encodeURIComponent(ln)}`
+        `${API_URL}/passage?language=${encodeURIComponent(ln)}`,
       );
-  
+
       const data = await res.json();
-  
+
       if (!res.ok) {
         throw new Error(data.error || `HTTP error: ${res.status}`);
       }
-  
+
       setText({
         data: data.passage.content,
         passageId: data.passage.id,
-        loading: false,
-        error: null,
-      });
-      } catch (error) {
-      console.error(error);
-  
-      setText({
-        data: "",
-        passageId: null,
-        loading: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : "Something went wrong",
-      });
-    }
-  };
-
-  const fetchTextOffline = async (type: string) => {
-    setText((prev) => ({
-      ...prev,
-      loading: true,
-      error: null,
-    }));
-
-    let filePath: string;
-
-    if (type === "bangla") {
-      filePath = "/dena_pawna.txt";
-    } else {
-      filePath = "/book.txt";
-    }
-    try {
-      const res = await fetch(filePath);
-
-      const text = await res.text();
-      setText({
-        data: text,
-        passageId:null,
         loading: false,
         error: null,
       });
@@ -84,12 +51,50 @@ export const useTextData = () => {
 
       setText({
         data: "",
-        passageId:null,
+        passageId: null,
+        loading: false,
+        error: error instanceof Error ? error.message : "Something went wrong",
+      });
+
+      throw error;
+    }
+  }, []);
+
+  const fetchTextOffline = useCallback(async (type: string) => {
+    setText((prev) => ({
+      ...prev,
+      loading: true,
+      error: null,
+    }));
+
+    const filePath = type === "bangla" ? "/dena_pawna.txt" : "/book.txt";
+
+    try {
+      const res = await fetch(filePath);
+
+      if (!res.ok) {
+        throw new Error(`HTTP error: ${res.status}`);
+      }
+
+      const content = await res.text();
+      setText({
+        data: content,
+        passageId: null,
+        loading: false,
+        error: null,
+      });
+    } catch (error) {
+      console.error(error);
+
+      setText({
+        data: "",
+        passageId: null,
         loading: false,
         error: error instanceof Error ? error.message : "Something went wrong",
       });
     }
-  };
+  }, []);
+
   const updateCaret = useCallback(
     (
       innerRef: React.RefObject<HTMLDivElement | null>,
@@ -138,6 +143,7 @@ export const useTextData = () => {
     },
     [],
   );
+
   function deleteBack(
     letters: string[],
     typed: string[],
@@ -173,6 +179,7 @@ export const useTextData = () => {
 
     return typed.slice(0, -1);
   }
+
   function applyInput(
     letters: string[],
     typed: string[],
@@ -215,6 +222,7 @@ export const useTextData = () => {
 
     return arr;
   }
+
   return {
     text,
     fetchTextOnline,
