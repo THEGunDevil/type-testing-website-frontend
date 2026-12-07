@@ -162,6 +162,8 @@ export default function LoginPage() {
         <AuthError message={loginMutation.error?.message} />
 
         <AuthSubmit
+          type="submit"
+          AddedClassName="bg-amber-600"
           pending={loginMutation.isPending}
           label="Log in"
           pendingLabel="Logging in…"

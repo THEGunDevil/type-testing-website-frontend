@@ -204,6 +204,8 @@ export default function RegisterPage() {
         <AuthError message={registerMutation.error?.message} />
 
         <AuthSubmit
+          type="submit"
+          AddedClassName="bg-amber-600"
           pending={registerMutation.isPending}
           label="Create account"
           pendingLabel="Creating account…"

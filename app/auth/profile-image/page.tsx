@@ -1,13 +1,11 @@
 "use client";
 
 import {
-  SubmitEvent,
-  useEffect,
-  useMemo,
   useRef,
   useState,
   type ChangeEvent,
   type DragEvent,
+  type FormEvent,
 } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -31,6 +29,15 @@ function canvasToBlob(
   return new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, type, quality),
   );
+}
+
+function blobToDataUrl(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
 }
 
 // Crops the photo to a centered square, shrinks it to 512px and re-encodes it.
@@ -68,7 +75,6 @@ async function toSquareAvatar(file: File): Promise<Blob> {
 /* ---------------- Upload ---------------- */
 
 function postAvatar(blob: Blob) {
-  const user = useAuthStore.getState().user;
   const form = new FormData();
   form.append(
     "avatar",
@@ -86,7 +92,17 @@ function postAvatar(blob: Blob) {
     body: form,
   });
 }
-
+const deleteAvatar = async() => {
+  try {
+      await fetch(`${API_URL}/user/avatar`, {
+      method: "DELETE",
+      credentials: "include",
+    });
+  } catch(error) {
+    throw new Error("Can't reach the server.Check your connection and try again.");
+    console.error(error)
+  }
+};
 async function uploadAvatar(blob: Blob): Promise<{ avatar_url: string }> {
   let response: Response;
   try {
@@ -124,20 +140,10 @@ export default function ProfilePicturePage() {
   const setUser = useAuthStore((state) => state.setUser);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
+  const [previewUrl, setPreviewUrl] = useState("");
   const [processing, setProcessing] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
-
-  // Object URL for the preview, released when it changes or the page closes
-  const previewUrl = useMemo(
-    () => (blob ? URL.createObjectURL(blob) : ""),
-    [blob],
-  );
-  useEffect(() => {
-    return () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-    };
-  }, [previewUrl]);
 
   const uploadMutation = useMutation({
     mutationFn: uploadAvatar,
@@ -147,9 +153,20 @@ export default function ProfilePicturePage() {
         queryClient.setQueryData(["user"], updated);
         setUser(updated);
       }
-      router.replace("/");
       router.refresh();
+      router.replace("/");
     },
+  });
+  const deleteMutation = useMutation({
+    mutationFn: deleteAvatar,
+    onSuccess: (data) => {
+      if (user) {
+        const updated = { ...user, avatar_url: null };
+        queryClient.setQueryData(["user"], updated);
+        setUser(updated);
+      }
+      router.refresh();
+      router.replace("/");    },
   });
 
   async function handleFile(file: File | undefined) {
@@ -168,7 +185,9 @@ export default function ProfilePicturePage() {
 
     setProcessing(true);
     try {
-      setBlob(await toSquareAvatar(file));
+      const newBlob = await toSquareAvatar(file);
+      setBlob(newBlob);
+      setPreviewUrl(await blobToDataUrl(newBlob));
     } catch {
       setError("That file couldn't be read as an image. Try a different one.");
     } finally {
@@ -187,7 +206,7 @@ export default function ProfilePicturePage() {
     void handleFile(e.dataTransfer.files?.[0]);
   }
 
-  function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!blob) {
       setError("Choose a photo first, or skip for now.");
@@ -197,10 +216,16 @@ export default function ProfilePicturePage() {
     uploadMutation.mutate(blob);
   }
 
-  // Wait for the user check, and don't flash the page while redirecting
-  // if (isPending || !user) return null;
-
   const uploading = uploadMutation.isPending;
+
+  // নতুন বাছাই করা ছবি থাকলে সেটা, না থাকলে আগের সেভ করা ছবি
+  const savedPhoto = user?.avatar_url
+    ? user.avatar_url.startsWith("http")
+      ? user.avatar_url
+      : `${API_URL}${user.avatar_url}`
+    : "";
+  const currentPhoto = previewUrl || savedPhoto;
+
   return (
     <AuthShell
       title="Add a profile photo"
@@ -235,22 +260,22 @@ export default function ProfilePicturePage() {
             onDrop={handleDrop}
             disabled={uploading}
             aria-label={
-              previewUrl ? "Choose a different photo" : "Choose a photo"
+              currentPhoto ? "Choose a different photo" : "Choose a photo"
             }
             className={`group relative mx-auto flex size-40 cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 transition duration-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber-500 disabled:cursor-not-allowed disabled:opacity-60 ${
               dragging
                 ? "border-dashed border-amber-500 bg-amber-950/20"
-                : previewUrl
+                : currentPhoto
                   ? "border-solid border-amber-600/60"
                   : "border-dashed border-gray-500/40 bg-gray-900 hover:border-amber-600"
             }`}
           >
-            {previewUrl ? (
+            {currentPhoto ? (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={previewUrl}
-                  alt="Your new profile photo"
+                  src={currentPhoto}
+                  alt="Your profile photo"
                   className="absolute inset-0 size-full object-cover"
                 />
                 <span className="absolute inset-0 flex items-center justify-center bg-black/55 opacity-0 transition duration-300 group-hover:opacity-100 group-focus-visible:opacity-100">
@@ -290,17 +315,29 @@ export default function ProfilePicturePage() {
           <p className="mt-3 text-center text-xs text-gray-400">
             {previewUrl
               ? "Looks good? Save it, or tap the photo to pick another."
-              : "JPG, PNG or WebP, up to 5 MB. Drag a photo onto the circle or tap it."}
+              : savedPhoto
+                ? "This is your current photo. Tap it to change."
+                : "JPG, PNG or WebP, up to 5 MB. Drag a photo onto the circle or tap it."}
           </p>
         </div>
 
         <AuthError message={error || uploadMutation.error?.message} />
-
-        <AuthSubmit
-          pending={uploading}
-          label="Save photo"
-          pendingLabel="Uploading…"
-        />
+        <div className="grid grid-cols-[1.5fr_1fr] gap-2">
+          <AuthSubmit
+            type="submit"
+            pending={uploading}
+            label="Save photo"
+            pendingLabel="Uploading…"
+            AddedClassName="bg-amber-600"
+          />
+          <AuthSubmit
+            type="button"
+            pending={deleteMutation.isPending}
+            label="Delete photo"
+            pendingLabel="Deleting..."
+            AddedClassName="bg-red-600 hover:bg-red-500"
+            onClick={() => deleteMutation.mutate()}          />
+        </div>
       </form>
     </AuthShell>
   );

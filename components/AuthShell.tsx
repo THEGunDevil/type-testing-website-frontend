@@ -27,7 +27,9 @@ export function AuthShell({
   footer: ReactNode;
 }) {
   return (
-    <main className="grid min-h-screen grid-cols-1 bg-gray-800 font-jetbrains text-gray-300 lg:grid-cols-2">      {/* Brand panel: a sample typing session (desktop only) */}
+    <main className="grid min-h-screen grid-cols-1 bg-gray-800 font-jetbrains text-gray-300 lg:grid-cols-2">
+      {" "}
+      {/* Brand panel: a sample typing session (desktop only) */}
       <aside className="relative hidden overflow-hidden border-r-2 border-gray-500/30 lg:flex lg:flex-col lg:justify-center lg:px-16 lg:pb-12 lg:pt-28 xl:px-24">
         {/* Soft amber glow + faded dot grid, purely decorative */}
         <div
@@ -91,7 +93,6 @@ export function AuthShell({
           </p>
         </div>
       </aside>
-
       {/* Form panel */}
       <section className="flex min-w-0 items-center justify-center px-4 pb-12 pt-24 sm:px-8">
         <div className="relative w-full min-w-0 max-w-md rounded-md border-2 border-gray-500/30 bg-gray-900/40 p-6 shadow-2xl shadow-black/30 sm:p-8">
@@ -140,19 +141,26 @@ export function AuthError({ message }: { message?: string }) {
 /* ---------------- Submit button ---------------- */
 
 export function AuthSubmit({
+  type,
   pending,
   label,
   pendingLabel,
+  AddedClassName,
+  onClick,
 }: {
+  type: "submit" | "button";
   pending: boolean;
   label: string;
   pendingLabel: string;
+  AddedClassName: string;
+  onClick?: () => void;
 }) {
   return (
     <button
-      type="submit"
+      type={type}
       disabled={pending}
-      className="group flex w-full cursor-pointer items-center justify-center gap-3 rounded-md bg-amber-600 py-3 text-sm font-bold text-gray-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_8px_24px_-8px_rgba(217,119,6,0.6)] transition duration-300 hover:bg-amber-500 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_10px_30px_-6px_rgba(245,158,11,0.7)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60"
+      onClick={onClick}
+      className={`group flex w-full cursor-pointer items-center justify-center gap-3 rounded-md py-3 text-sm font-bold text-gray-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_8px_24px_-8px_rgba(217,119,6,0.6)] transition duration-300 hover:bg-amber-500 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_10px_30px_-6px_rgba(245,158,11,0.7)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60 ${AddedClassName}`}
     >
       {pending ? (
         <>

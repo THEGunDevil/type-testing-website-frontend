@@ -2,7 +2,6 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import {
   UserRound,
   Mail,
@@ -20,6 +19,13 @@ import Loader from "@/components/Loader";
 import { useQuery } from "@tanstack/react-query";
 import { API_URL } from "@/lib/config";
 
+type RecentTest = {
+  wpm: number;
+  accuracy: number;
+  duration_seconds: number;
+  created_at: string; // Go-র time.Time JSON-এ string হয়ে আসে
+};
+
 // Keys must match the json tags on models.ProfileResponse in Go.
 type Profile = {
   user_name: string;
@@ -29,6 +35,7 @@ type Profile = {
   test_completed: number;
   best_wpm: number;
   average_accuracy: number;
+  recent_tests?: RecentTest[];
 };
 
 const primaryBtn =
@@ -141,6 +148,7 @@ export default function ProfilePage() {
   }
 
   const hasTests = profile.test_completed > 0;
+  const recentTests = profile.recent_tests ?? [];
 
   const stats: {
     title: string;
@@ -176,12 +184,10 @@ export default function ProfilePage() {
           <div className="mb-6 flex justify-center">
             <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-xl border border-gray-700 bg-gray-900 text-3xl font-bold text-amber-700">
               {profile.avatar_url ? (
-                <Image
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
                   src={profile.avatar_url}
                   alt={`${profile.user_name}'s avatar`}
-                  width={96}
-                  height={96}
-                  priority
                   className="h-full w-full object-cover"
                 />
               ) : (
@@ -210,10 +216,6 @@ export default function ProfilePage() {
                 size={18}
                 className="transition-transform duration-300 group-hover:translate-x-1"
               />
-            </Link>
-
-            <Link href="/practice" className={secondaryBtn}>
-              Practice
             </Link>
             <Link href="/auth/profile-image" className={secondaryBtn}>
               Edit Profile
@@ -300,29 +302,50 @@ export default function ProfilePage() {
                 <span className="font-bold text-gray-200">Recent activity</span>
               </div>
 
-              <div className="flex min-h-40 flex-col items-center justify-center text-center">
-                <CalendarDays size={28} className="text-gray-600" />
+              {recentTests.length > 0 ? (
+                <ul className="mt-6 space-y-3">
+                  {recentTests.map((t, i) => (
+                    <li
+                      key={`${t.created_at}-${i}`}
+                      className="flex items-center justify-between border-b border-gray-800 pb-3 text-sm last:border-0"
+                    >
+                      <span className="text-gray-400">
+                        {new Date(t.created_at).toLocaleDateString()}
+                      </span>
+                      <span className="font-bold text-gray-200">
+                        {Math.round(t.wpm)} WPM
+                      </span>
+                      <span className="text-gray-400">
+                        {t.accuracy.toFixed(1)}%
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="flex min-h-40 flex-col items-center justify-center text-center">
+                  <CalendarDays size={28} className="text-gray-600" />
 
-                <h3 className="mt-4 font-bold text-gray-300">
-                  No activity yet
-                </h3>
+                  <h3 className="mt-4 font-bold text-gray-300">
+                    No activity yet
+                  </h3>
 
-                <p className="mt-1 max-w-xs text-sm leading-6 text-gray-400">
-                  Complete your first typing test and your sessions will appear
-                  here.
-                </p>
+                  <p className="mt-1 max-w-xs text-sm leading-6 text-gray-400">
+                    Complete your first typing test and your sessions will
+                    appear here.
+                  </p>
 
-                <Link
-                  href="/"
-                  className="group mt-4 inline-flex items-center gap-2 text-sm font-bold text-amber-700 transition-colors hover:text-amber-500"
-                >
-                  Start typing
-                  <ArrowRight
-                    size={16}
-                    className="transition-transform duration-300 group-hover:translate-x-1"
-                  />
-                </Link>
-              </div>
+                  <Link
+                    href="/"
+                    className="group mt-4 inline-flex items-center gap-2 text-sm font-bold text-amber-700 transition-colors hover:text-amber-500"
+                  >
+                    Start typing
+                    <ArrowRight
+                      size={16}
+                      className="transition-transform duration-300 group-hover:translate-x-1"
+                    />
+                  </Link>
+                </div>
+              )}
             </div>
           </div>
         </section>

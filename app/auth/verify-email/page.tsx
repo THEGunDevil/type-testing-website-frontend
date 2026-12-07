@@ -158,9 +158,11 @@ function VerifyForm() {
         )}
 
         <AuthSubmit
+          type="submit"
           pending={busy}
           label="Verify email"
           pendingLabel={verified ? "Verified. Redirecting…" : "Verifying…"}
+          AddedClassName="bg-amber-600"
         />
 
         <p className="text-center text-sm text-gray-400">
