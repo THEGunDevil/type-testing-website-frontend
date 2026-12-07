@@ -28,11 +28,6 @@ export default async function proxy(request: NextRequest) {
 
   // Banned ইউজার যেকোনো পেজ থেকে /banned এ যাবে
   if (payload?.is_banned) return redirectTo("/banned", request);
-
-  // এই পেজগুলোতে লগইন লাগে
-  const needsLogin = ["/profile", "/stats"].some((p) => pathname.startsWith(p));
-  if (needsLogin && !payload) return redirectTo("/auth/login", request);
-
   return NextResponse.next();
 }
 
