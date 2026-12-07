@@ -46,6 +46,7 @@ function VerifyForm() {
       postJson("/otp/verify", payload, "Verification failed. Please try again."),
     // Show the green success state for a moment before leaving
     onSuccess: () => {
+      // setTimeout(() => router.replace("/auth/login"), 700);
       setTimeout(() => router.replace("/auth/login"), 700);
     },
     onError: () => setCode(""),

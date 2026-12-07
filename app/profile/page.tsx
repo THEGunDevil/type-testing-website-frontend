@@ -215,6 +215,9 @@ export default function ProfilePage() {
             <Link href="/practice" className={secondaryBtn}>
               Practice
             </Link>
+            <Link href="/auth/profile-image" className={secondaryBtn}>
+              Edit Profile
+            </Link>
           </div>
         </div>
 
