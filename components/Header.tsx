@@ -11,6 +11,7 @@ import {
   CircleUser,
   FileSpreadsheet,
   LogOut,
+  ShieldCheck,
 } from "lucide-react";
 import Logo from "./Logo";
 import AnimatedBtn from "./ButtonStyleAnimation";
@@ -27,6 +28,12 @@ const navigations = [
   { title: "Stats", url: "/stats", icon: FileSpreadsheet, external: false },
   { title: "About", url: "/about", icon: InfoIcon, external: false },
 ];
+const adminNav = {
+  title: "Admin",
+  url: "/admin/users",
+  icon: ShieldCheck,
+  external: false,
+};
 const linkClass = (active: boolean, hideOnMobile = false) => `
   group ${hideOnMobile ? "hidden lg:flex" : "flex"} items-center justify-center
   min-h-10 min-w-10 md:min-h-0 md:min-w-0
@@ -74,6 +81,9 @@ function Header() {
     staleTime: 5 * 60 * 1000,
     retry: false,
   });
+  // শুধু sys_admin হলে Admin লিংক যোগ হবে
+  const navItems =
+    user?.role === "sys_admin" ? [...navigations, adminNav] : navigations;
   const setUser = useAuthStore((state) => state.setUser);
 
   useEffect(() => {
@@ -137,7 +147,7 @@ function Header() {
 
       <nav aria-label="Main navigation" className="shrink-0">
         <ul className="flex items-center gap-0 sm:gap-1">
-          {navigations.map((nav) => {
+          {navItems.map((nav) => {
             const isActive = pathname === nav.url;
             const Icon = nav.icon;
 
